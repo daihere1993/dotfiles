@@ -1,6 +1,6 @@
 ---
 name: multi-agent-coder
-description: Develop and hand off one task in a host-managed worktree when the user explicitly invokes multi-agent-coder. Prepare the environment, run related verification, and hand off an exact commit; leave readiness and integration to the developer and multi-agent-orchestrator. Do not activate automatically or merely to review this skill.
+description: Develop and hand off one task in a host-managed worktree when the user explicitly invokes multi-agent-coder. Prepare the environment, run related verification, and report the result, and commit only when the user explicitly asks; leave readiness and integration to the developer and multi-agent-orchestrator. Do not activate automatically or merely to review this skill.
 license: MIT
 allowed-tools: Bash, Read, Edit, Write, Grep, Glob
 ---
@@ -30,11 +30,11 @@ Keep these rules consistent with multi-agent-orchestrator:
   another task's code, credentials, runtime data or processes.
 - Local-only by default: no push, fetch, pull, gc or global installs.
 - Readiness is a human decision made during integration, not a machine state
-  stored on the commit. Coder reports the exact commit and verification evidence;
+  stored on the commit. For a committed handoff, Coder reports the exact commit and verification evidence;
   the developer decides whether orchestrator may merge it.
 - Ignore rules handle generated output and secrets. Every non-ignored untracked
-  file must be committed, deliberately ignored, or explicitly accounted for by
-  repository policy; it cannot be dismissed merely because it is untracked.
+  file must be accounted for in the handoff, including new source files left
+  in the worktree pending a user-requested commit.
 - Temporary integration-test worktrees are allowed only through an explicitly
   documented repo test harness that owns and cleans its disposable fixtures.
   This does not permit creating/removing/repairing host task worktrees.
@@ -88,20 +88,26 @@ asks to keep it open, report that state and let the developer decide whether
 integration may proceed. Never stop another task's services. Manual acceptance is
 required only when the user or repo requires it, not for every change.
 
-## Finalize and hand off an exact commit
+## Finalize and hand off
 
 1. Finish the required human acceptance and stop owned services.
-2. Commit all meaningful files. Check `git status --porcelain=v1 --untracked-files=all`;
-   a clean tree includes non-ignored untracked files under the shared contract.
+2. Check `git status --porcelain=v1 --untracked-files=all`. Leave task changes
+   uncommitted unless the user explicitly instructs you to commit them. Task
+   completion, acceptance, handoff and skill invocation do not authorize a commit.
+   Report the uncommitted changes and verification results, then finish the task
+   without prompting for commit approval. When the user explicitly requests a
+   commit, include only authorized task changes.
 3. Do **not** automatically rebase because the base moved. Report the tested base
    and let integration validate the combination. If rebase/reset/cherry-pick is
    explicitly requested, stop the runtime first. On uncertain conflicts abort the
    operation; after a successful history/content change, rerun affected checks and
    any acceptance invalidated by the change.
-4. Run required verification against the final commit. Confirm that HEAD and the
-   worktree did not change during verification. If either changed, verify again.
-5. Report branch, final SHA, tested base/merge-base, diff summary, checks,
-   acceptance, runtime state and remaining risks. Do not label the commit ready.
+4. Verify the final worktree, including any uncommitted task changes. If the user
+   requested a commit, verify the final commit as well. If HEAD or the worktree
+   changed during verification, verify again.
+5. Report branch, tested base/merge-base, diff summary, checks, acceptance,
+   runtime state and remaining risks. Give the final SHA for a committed handoff
+   or state that the task changes are uncommitted. Do not label the commit ready.
    That decision belongs to the developer when reviewing the integration batch.
 
 Hand off merging to multi-agent-orchestrator. Do not merge into the base, delete
