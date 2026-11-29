@@ -221,8 +221,13 @@ lines still require semantic review. Regenerate lockfiles with the project's
 package manager, never select a side blindly. If uncertain, abort only the current
 merge, preserve earlier completed merges and report the exact unresolved state.
 
-After the batch, use the repository setup command to reconcile merged dependencies
-and build inputs, then run the repository's required full integration verification.
+After the batch, run the repository setup command, then its complete integration
+verification against the resulting target commit. For configured repositories,
+`commands.verify` owns the required checks, their order, and any build reuse or
+parallelism. Use repository-documented focused checks for early feedback or
+to verify a repair, then run the complete entry point on the final commit. Cleanup requires a passing complete verification on the exact target
+commit. If the verification command reports separate stage logs, read the log
+for the failing stage before deciding whether to retry.
 Do not republish baselines, reset profiles or substitute empty onboarding data as
 part of routine integration. Five/thirty-minute estimates are progress checkpoints,
 not correctness limits.
