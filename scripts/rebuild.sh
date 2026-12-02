@@ -37,6 +37,16 @@ verify_dotfiles_link() {
 
 main() {
   local script_directory repository machine_file darwin_rebuild
+  local update_agents=true codex_failed=false
+
+  case "${1:-}" in
+    --skip-agent-updates) update_agents=false; shift ;;
+    --help|-h)
+      echo "Usage: scripts/rebuild.sh [--skip-agent-updates]"
+      return 0
+      ;;
+  esac
+  [[ $# == 0 ]] || die "Usage: scripts/rebuild.sh [--skip-agent-updates]"
 
   script_directory=$(CDPATH='' cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
   repository=$(canonical_directory "$script_directory/..")
@@ -51,8 +61,14 @@ main() {
     || die "darwin-rebuild is unavailable; run scripts/bootstrap.sh"
 
   "$repository/scripts/init-local-secrets.sh"
+  if "$update_agents"; then
+    /usr/bin/ruby "$repository/scripts/update-codex.rb" "$repository" || codex_failed=true
+  fi
   sudo /usr/bin/env DOTFILES_MACHINE="$machine_file" "$darwin_rebuild" \
     switch --impure --flake "$DISCOVERED_HOME/.dotfiles#mac"
+  if "$update_agents"; then
+    bash "$repository/scripts/update-user-agents.sh" "$DISCOVERED_HOME" "$codex_failed" || true
+  fi
   "$repository/scripts/sync-clash-verge.sh"
   "$repository/scripts/cleanup-legacy.sh" --yes
 }
