@@ -50,6 +50,7 @@ main() {
   [[ -n "$darwin_rebuild" && -x "$darwin_rebuild" ]] \
     || die "darwin-rebuild is unavailable; run scripts/bootstrap.sh"
 
+  "$repository/scripts/init-local-secrets.sh"
   sudo /usr/bin/env DOTFILES_MACHINE="$machine_file" "$darwin_rebuild" \
     switch --impure --flake "$DISCOVERED_HOME/.dotfiles#mac"
   "$repository/scripts/sync-clash-verge.sh"

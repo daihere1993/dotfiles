@@ -7,6 +7,25 @@ Home Manager manages user configuration, and Git records content history.
 The repository does not manage credentials, private keys, sessions, vendor
 databases, project-level Agent files, or Cursor User Rules.
 
+## Codex CLI with GLM
+
+After cloning the repository, run `./scripts/bootstrap.sh` to install Codex CLI
+and the `glm` profile. Bootstrap and rebuild create
+`~/.dotfiles/.local/secrets/glm-api-key` as an empty file with permissions
+`0600` if it is missing. Open the file and paste your GLM API key on a single
+line. Git ignores the file, and Codex reads it at runtime, so you can start
+`cog` as soon as you save the key.
+
+- `cog` starts GLM 5.3 Flash.
+- `cog -m glm-5.4` starts GLM 5.4.
+- `cogw` starts GLM in a Codex worktree.
+
+For an existing setup, back up and move aside any local
+`~/.codex/glm.config.toml` before rebuilding. Remove the old
+`[model_providers.ZAI]` definition from `~/.codex/config.toml` if it contains an
+inline token. If a standalone CLI shadows the managed CLI, move its launchers
+out of `~/.local/bin` and open a new terminal.
+
 ## First installation
 
 Clone the repository, then run:

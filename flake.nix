@@ -306,7 +306,7 @@
 
         shell-tests = pkgs.runCommand "dotfiles-shell-tests"
           {
-            nativeBuildInputs = [ pkgs.bash pkgs.nix ];
+            nativeBuildInputs = [ pkgs.bash pkgs.nix pkgs.python3 ];
           } ''
           DOTFILES_REPOSITORY=${pkgs.lib.escapeShellArg (toString self)} \
             bash ${self}/tests/shell/run.sh
@@ -321,7 +321,7 @@
             ${self}/scripts/*.sh \
             ${self}/tests/shell/*.sh
           nixpkgs-fmt --check ${self}/flake.nix ${self}/configuration.nix \
-            ${self}/home.nix ${self}/zsh.nix
+            ${self}/home.nix ${self}/zsh.nix ${self}/codex.nix ${self}/packages/codex.nix
           touch "$out"
         '';
       };

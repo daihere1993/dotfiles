@@ -149,6 +149,7 @@ main() {
   ensure_dotfiles_link "$DISCOVERED_HOME" "$repository"
   write_machine_file "$repository" "$DISCOVERED_USERNAME" "$DISCOVERED_HOME"
   machine_file="$repository/.machine.nix"
+  "$repository/scripts/init-local-secrets.sh"
   switch_configuration "$repository" "$DISCOVERED_HOME" "$machine_file"
   "$repository/scripts/cleanup-legacy.sh" --yes
   echo "Bootstrap complete. Agent vendor and GitHub authentication remain manual."

@@ -57,6 +57,7 @@ let
 in
 {
   imports = [
+    ./codex.nix
     ./zsh.nix
   ];
 

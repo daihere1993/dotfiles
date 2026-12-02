@@ -74,7 +74,7 @@ if grep -F '__PROXY_GROUP__' "$rules_target" >/dev/null; then
   exit 1
 fi
 
-ruby -ryaml -e '
+/usr/bin/ruby -ryaml -e '
   profiles = YAML.load_file(ARGV.fetch(0))
   remotes = profiles.fetch("items").select { |item| item["type"] == "remote" }
   abort "not all remote profiles were bound" unless remotes.all? { |item| item.dig("option", "merge") == "TestMergeUid" && item.dig("option", "rules") == "TestRulesUid" }
@@ -83,7 +83,7 @@ ruby -ryaml -e '
   abort "non-remote profile was modified" unless profiles.fetch("items").fetch(2).fetch("type") == "rules"
 ' "$(dirname "$profiles_directory")/profiles.yaml"
 
-second_binding=$(ruby "$fixture_repository/scripts/bind-clash-verge-profiles.rb" \
+second_binding=$(/usr/bin/ruby "$fixture_repository/scripts/bind-clash-verge-profiles.rb" \
   "$(dirname "$profiles_directory")/profiles.yaml" TestMergeUid TestRulesUid)
 [[ "$second_binding" == 'Bound 0 Clash Verge remote profile(s) to merge=TestMergeUid, rules=TestRulesUid.' ]]
 
