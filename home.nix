@@ -69,7 +69,7 @@ in
     # Shared development tools plus Neovim's direct command-line dependencies.
     packages = with pkgs; [
       nodejs
-      python3
+      (python3.withPackages (ps: [ ps.pyyaml ]))
       pnpm
       curl
       jq
