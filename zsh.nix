@@ -70,6 +70,18 @@
         [[ -n "$cursor_api_key" ]] && export CURSOR_API_KEY="$cursor_api_key"
       }
 
+      # Use Clash Verge only while its local mixed port is listening.
+      if /usr/bin/nc -z -G 1 127.0.0.1 7897 >/dev/null 2>&1; then
+        export http_proxy=http://127.0.0.1:7897
+        export https_proxy=http://127.0.0.1:7897
+        export HTTPS_PROXY=http://127.0.0.1:7897
+      else
+        # Remove stale Clash settings inherited from a parent shell.
+        [[ ''${http_proxy-} == http://127.0.0.1:7897 ]] && unset http_proxy
+        [[ ''${https_proxy-} == http://127.0.0.1:7897 ]] && unset https_proxy
+        [[ ''${HTTPS_PROXY-} == http://127.0.0.1:7897 ]] && unset HTTPS_PROXY
+      fi
+
       # Machine-local shell overrides stay in an untracked file; see README.
       [[ -f "$HOME/.config/zsh/local.inc" ]] && source "$HOME/.config/zsh/local.inc"
     '';

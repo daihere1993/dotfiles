@@ -86,6 +86,12 @@ enables completion, autosuggestions, syntax highlighting, shared deduplicated
 history, and the Starship prompt. Oh My Zsh, Powerlevel10k, NVM, pyenv, and
 hand-written tool paths are intentionally not loaded.
 
+Each new interactive zsh checks whether the Clash Verge mixed port at
+`127.0.0.1:7897` accepts connections. When it does, zsh exports HTTP and HTTPS
+proxy variables for its commands. When the port is unavailable, zsh clears any
+inherited variables pointing to that proxy. After starting or stopping Clash
+Verge, open a new terminal or run `exec zsh` to check again.
+
 Add executables needed by every project to `home.packages`. Put project-only
 tools in that project's flake or development shell. Use `home.sessionPath` only
 for a stable external path that Nix cannot provide. Put shell initialization in
