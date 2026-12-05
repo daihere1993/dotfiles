@@ -77,20 +77,19 @@ Run related checks first, including uncommitted and non-ignored new source files
 Broaden when shared contracts, CI or other global changes justify it. Record what
 actually ran and what remains unverified; time budgets do not turn failures green.
 
-Use the repository's start/status/logs/stop commands for functional checks. You may
-leave an explicitly identified session running while waiting for requested human
-acceptance. Report its checkout, session and phase through the repo status command.
-That phase is **waiting for acceptance**, not ready for handoff. Do not start a
-new session blindly when one already exists, or kill processes using cached PIDs.
+Use the repository's runtime commands for functional checks. Prefer its persistent
+start mode when available so the local dev server survives the agent's session.
+Check status before starting a new session and never kill processes using cached PIDs.
 
-Before normal handoff, stop this task's session and confirm shutdown. If the user
-asks to keep it open, report that state and let the developer decide whether
-integration may proceed. Never stop another task's services. Manual acceptance is
-required only when the user or repo requires it, not for every change.
+Keep this task's local dev server running after verification and handoff for manual
+testing. Stop it only when the user explicitly asks, then use the repository's stop
+command and confirm shutdown. Never stop another task's services. Before handoff,
+check the runtime status and report the checkout, session and local URL if available.
+Manual acceptance is required only when the user or repo requires it.
 
 ## Finalize and hand off
 
-1. Finish the required human acceptance and stop owned services.
+1. Finish any required human acceptance and check the local server status.
 2. Check `git status --porcelain=v1 --untracked-files=all`. Leave task changes
    uncommitted unless the user explicitly instructs you to commit them. Task
    completion, acceptance, handoff and skill invocation do not authorize a commit.
@@ -99,7 +98,8 @@ required only when the user or repo requires it, not for every change.
    commit, include only authorized task changes.
 3. Do **not** automatically rebase because the base moved. Report the tested base
    and let integration validate the combination. If rebase/reset/cherry-pick is
-   explicitly requested, stop the runtime first. On uncertain conflicts abort the
+   explicitly requested and requires stopping the local server, ask for permission
+   to stop it unless the user has already authorized shutdown. On uncertain conflicts abort the
    operation; after a successful history/content change, rerun affected checks and
    any acceptance invalidated by the change.
 4. Verify the final worktree, including any uncommitted task changes. If the user
