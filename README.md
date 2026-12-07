@@ -16,12 +16,18 @@ and the `glm` profile. Bootstrap and rebuild create
 line. Git ignores the file, and Codex reads it at runtime, so you can start
 `cog` as soon as you save the key.
 
-- `cog` starts GLM 5.3 Flash.
+- `cog` starts the saved GLM model. A new profile defaults to GLM 5.3 Flash.
 - `cog -m glm-5.4` starts GLM 5.4.
 - `cogw` starts GLM in a Codex worktree.
 
-For an existing setup, back up and move aside any local
-`~/.codex/glm.config.toml` before rebuilding. Remove the old
+On rebuild, Home Manager replaces its old GLM profile symlink with a writable
+`~/.codex/glm.config.toml` initialized from `codex.nix`. Use `/model` to save
+the default model and reasoning effort. Later rebuilds preserve the local
+profile. To restore the dotfiles defaults, move the local profile aside and
+rebuild.
+
+If migrating an older manual setup, back up and move aside its GLM profile
+before rebuilding to initialize it from dotfiles. Remove the old
 `[model_providers.ZAI]` definition from `~/.codex/config.toml` if it contains an
 inline token. If a standalone CLI shadows the managed CLI, move its launchers
 out of `~/.local/bin` and open a new terminal.

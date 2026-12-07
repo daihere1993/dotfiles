@@ -11,11 +11,7 @@ let
     exec ${lib.getExe codex} --profile glm "$@"
   '';
   toml = pkgs.formats.toml { };
-in
-{
-  home.packages = [ codex glm ];
-  home.file.".codex/glm-models.json".source = ./home/config/codex/glm-models.json;
-  home.file.".codex/glm.config.toml".source = toml.generate "codex-glm-profile" {
+  glmProfile = toml.generate "codex-glm-profile" {
     model = "glm-5.3-flash";
     model_provider = "ZAI";
     model_reasoning_effort = "max";
@@ -30,6 +26,20 @@ in
       };
     };
   };
+
+in
+{
+  home.packages = [ codex glm ];
+  home.file.".codex/glm-models.json".source = ./home/config/codex/glm-models.json;
+
+  # Home Manager removes the previous generation's symlink during linkGeneration.
+  # Codex needs a regular file to persist model and reasoning preferences.
+  home.activation.initializeCodexGlmProfile = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    glmProfilePath=${lib.escapeShellArg "${homeDirectory}/.codex/glm.config.toml"}
+    if [[ ! -e "$glmProfilePath" && ! -L "$glmProfilePath" ]]; then
+      run install -m 0600 ${glmProfile} "$glmProfilePath"
+    fi
+  '';
 
   programs.zsh.shellAliases = {
     cog = "${lib.getExe glm} --dangerously-bypass-approvals-and-sandbox";
