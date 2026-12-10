@@ -84,6 +84,17 @@ git add -p
 
 ### 3. Generate Commit Message
 
+Read the `AGENTS.md` at the root of the repository receiving the commit, if present.
+Choose the commit message language in this order:
+
+1. The language the user explicitly requests for this commit.
+2. The commit message language explicitly specified in that repository's `AGENTS.md`.
+3. The project working language explicitly specified in that repository's `AGENTS.md`.
+4. English.
+
+Apply the selected language to the description and body. Keep Conventional
+Commits types and standard trailer keys in their standard form.
+
 Analyze the diff to determine:
 
 - **Type**: What kind of change is this?
