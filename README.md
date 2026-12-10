@@ -58,8 +58,9 @@ Apply tracked configuration with:
 ```
 
 Rebuild checks npm for a newer stable Codex CLI release. It builds and checks the
-candidate before updating the tracked version and hash in `packages/codex.nix`.
-After the system switch, rebuild updates existing native Claude Code and Cursor
+candidate before updating the tracked version and hash in `packages/codex.nix`,
+then commits the bump as `chore(codex): bump CLI to <version>`; pushing stays
+manual. After the system switch, rebuild updates existing native Claude Code and Cursor
 CLI installations in `~/.local/bin` and the Pi npm package under `/opt/homebrew`.
 Agent update failures are reported and do not stop the configuration rebuild.
 Use `scripts/rebuild.sh --skip-agent-updates` to apply configuration without

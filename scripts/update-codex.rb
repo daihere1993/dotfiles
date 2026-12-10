@@ -24,6 +24,40 @@ def version_parts(version)
   version.split(".").map(&:to_i)
 end
 
+def git(repository, *arguments)
+  Open3.capture2("/usr/bin/git", "-C", repository, *arguments)
+end
+
+def commit_upgrade(repository, latest)
+  inside, inside_status = git(repository, "rev-parse", "--is-inside-work-tree")
+  unless inside_status.success? && inside.strip == "true"
+    warn "Codex: skipping commit; #{repository} is not a git repository"
+    return
+  end
+
+  _, add_status = git(repository, "add", "packages/codex.nix")
+  unless add_status.success?
+    warn "Codex: could not stage packages/codex.nix; commit the upgrade manually"
+    return
+  end
+
+  _, diff_status = git(repository, "diff", "--cached", "--quiet")
+  if diff_status.success?
+    warn "Codex: nothing to commit for #{latest}"
+    return
+  end
+
+  _, commit_status = git(
+    repository, "commit", "-m", "chore(codex): bump CLI to #{latest}"
+  )
+  unless commit_status.success?
+    warn "Codex: commit failed; the upgrade is staged, commit it manually"
+    return
+  end
+
+  puts "Codex: committed bump to #{latest}"
+end
+
 def update(repository)
   definition = File.join(repository, "packages", "codex.nix")
   original = File.read(definition)
@@ -76,10 +110,24 @@ def update(repository)
     File.rename(candidate.path, definition)
   end
   puts "Codex: #{current} -> #{latest}"
+  commit_upgrade(repository, latest)
+end
+
+def main(arguments)
+  if arguments.first == "--commit-only"
+    repository = File.realpath(arguments.fetch(1))
+    version = arguments.fetch(2)
+    raise "invalid Codex release version" unless version.match?(/\A\d+\.\d+\.\d+\z/)
+
+    commit_upgrade(repository, version)
+    return
+  end
+
+  update(File.realpath(arguments.fetch(0)))
 end
 
 begin
-  update(File.realpath(ARGV.fetch(0)))
+  main(ARGV)
 rescue KeyError, JSON::ParserError, SystemCallError, RuntimeError => error
   warn "Codex: #{error.message}"
   exit 1
