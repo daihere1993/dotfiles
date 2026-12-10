@@ -1,6 +1,6 @@
 ---
 name: multi-agent-coder
-description: Develop and hand off one task in a host-managed worktree when the user explicitly invokes multi-agent-coder. Prepare the environment, run related verification, and report the result, and commit only when the user explicitly asks; leave readiness and integration to the developer and multi-agent-orchestrator. Do not activate automatically or merely to review this skill.
+description: Develop and hand off code changes in a host-managed Git worktree when explicitly invoked or when repository instructions opt the task in. Set up the task branch and environment, run related checks, and report the handoff.
 license: MIT
 allowed-tools: Bash, Read, Edit, Write, Grep, Glob
 ---
@@ -11,10 +11,10 @@ One task, one host-managed worktree, one task branch. The host editor owns task
 worktree creation/restoration/archival; the repository owns environment and runtime
 commands; this skill owns development and handoff. The orchestrator owns integration.
 
-Use only when the user explicitly invokes `multi-agent-coder`. A repository workflow
-declaration, worktree location or general request for parallel work does not invoke
-this skill. Otherwise follow the user's chosen checkout and branch; this skill does
-not require single-agent work to happen on main.
+Use when the user explicitly invokes `multi-agent-coder`, or when repository
+instructions explicitly opt the requested code change in from the current
+host-managed Git linked worktree. A workflow-enabled declaration alone does not
+opt in. Otherwise follow the user's chosen checkout and branch.
 Explicit user instructions and repository rules override these defaults.
 
 ## Shared contract
