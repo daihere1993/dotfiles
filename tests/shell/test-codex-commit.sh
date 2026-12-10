@@ -24,7 +24,8 @@ git -C "$fixture" -c commit.gpgsign=false commit -qm "chore(codex): bump CLI to 
 
 ruby="$repository/scripts/update-codex.rb"
 
-sed -i '' 's/0\.174\.0/0.175.0/' "$fixture/packages/codex.nix"
+sed -i.bak 's/0\.174\.0/0.175.0/' "$fixture/packages/codex.nix"
+rm "$fixture/packages/codex.nix.bak"
 /usr/bin/ruby "$ruby" --commit-only "$fixture" 0.175.0
 
 [[ $(git -C "$fixture" log -1 --format=%s) == "chore(codex): bump CLI to 0.175.0" ]]

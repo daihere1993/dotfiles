@@ -306,7 +306,7 @@
 
         shell-tests = pkgs.runCommand "dotfiles-shell-tests"
           {
-            nativeBuildInputs = [ pkgs.bash pkgs.nix pkgs.python3 ];
+            nativeBuildInputs = [ pkgs.bash pkgs.git pkgs.nix pkgs.python3 ];
           } ''
           DOTFILES_REPOSITORY=${pkgs.lib.escapeShellArg (toString self)} \
             bash ${self}/tests/shell/run.sh
