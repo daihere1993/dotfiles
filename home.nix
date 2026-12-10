@@ -54,6 +54,29 @@ let
 
   # Mermaid renderer for Neovim markdown preview.
   bm = pkgs.callPackage ./packages/bm.nix { };
+
+  # Keep the tracked scripts authoritative while exposing short launch commands.
+  mkDotfilesCommand = name:
+    pkgs.writeShellScriptBin name ''
+      if ! repository=$(CDPATH= cd -P -- "${repositoryRoot}" && pwd -P); then
+        printf '%s\n' "${name} requires a valid dotfiles checkout" >&2
+        exit 1
+      fi
+      current_directory=$(pwd -P)
+      case "$current_directory/" in
+        "$repository/"*)
+          exec "$repository/scripts/${name}.sh" "$@"
+          ;;
+        *)
+          printf '%s\n' "${name} must be run from inside the dotfiles checkout" >&2
+          exit 1
+          ;;
+      esac
+    '';
+  dotfilesCommands = map mkDotfilesCommand [
+    "bootstrap"
+    "rebuild"
+  ];
 in
 {
   imports = [
@@ -79,6 +102,7 @@ in
       gnumake
       unzip
       bm
+    ] ++ dotfilesCommands ++ [
       # Terminal fonts: Latin/icons plus CJK fallback for WezTerm.
       nerd-fonts.hack
       sarasa-gothic

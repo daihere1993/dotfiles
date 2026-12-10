@@ -10,7 +10,8 @@ databases, project-level Agent files, or Cursor User Rules.
 ## Codex CLI with GLM
 
 After cloning the repository, run `./scripts/bootstrap.sh` to install Codex CLI
-and the `glm` profile. Bootstrap and rebuild create
+and the `glm` profile. The full path is required for the first bootstrap because
+the short launch commands are installed afterward. Bootstrap and rebuild create
 `~/.dotfiles/.local/secrets/glm-api-key` as an empty file with permissions
 `0600` if it is missing. Open the file and paste your GLM API key on a single
 line. Git ignores the file, and Codex reads it at runtime, so you can start
@@ -54,8 +55,15 @@ locations. Agent vendor and GitHub authentication remain manual.
 Apply tracked configuration with:
 
 ```sh
-~/.dotfiles/scripts/rebuild.sh
+rebuild
 ```
+
+Home Manager also installs `bootstrap` as a short launcher for the tracked
+script. Both commands pass their arguments through unchanged and only run when
+the current directory is inside the dotfiles checkout, either through
+`~/.dotfiles` or its resolved repository path. This keeps the generic command
+names scoped to this repository. Use the full script path only before the first
+successful bootstrap or rebuild.
 
 Rebuild checks npm for a newer stable Codex CLI release. It builds and checks the
 candidate before updating the tracked version and hash in `packages/codex.nix`,
@@ -63,7 +71,7 @@ then commits the bump as `chore(codex): bump CLI to <version>`; pushing stays
 manual. After the system switch, rebuild updates existing native Claude Code and Cursor
 CLI installations in `~/.local/bin` and the Pi npm package under `/opt/homebrew`.
 Agent update failures are reported and do not stop the configuration rebuild.
-Use `scripts/rebuild.sh --skip-agent-updates` to apply configuration without
+Use `rebuild --skip-agent-updates` to apply configuration without
 checking for agent updates.
 
 Run validation or formatting directly:
@@ -85,7 +93,7 @@ files. Change the tracked sources, validate them, then rebuild:
 
 ```sh
 nix flake check
-~/.dotfiles/scripts/rebuild.sh
+rebuild
 ```
 
 Open a new terminal or run `exec zsh` after a successful rebuild. Home Manager
@@ -143,7 +151,7 @@ rename files in Git before rebuilding so the flake can see them. Changes to the
 Neovim package, dependencies, or Home Manager declarations require:
 
 ```sh
-~/.dotfiles/scripts/rebuild.sh
+rebuild
 ```
 
 Plugins, Mason tools, Treesitter parsers, caches, and state remain under the
@@ -215,7 +223,7 @@ or renaming a skill requires tracking the change before rebuilding:
 
 ```sh
 git add ai-agent/skills/<skill-id>
-~/.dotfiles/scripts/rebuild.sh
+rebuild
 ```
 
 Dotfiles owns only skill IDs present in this repository. A rebuild force-replaces
