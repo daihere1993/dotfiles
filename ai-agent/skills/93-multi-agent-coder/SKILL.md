@@ -1,5 +1,5 @@
 ---
-name: multi-agent-coder
+name: 93-multi-agent-coder
 description: Develop and hand off code changes in a host-managed Git worktree when explicitly invoked or when repository instructions opt the task in. Set up the task branch and environment, run related checks, and report the handoff.
 license: MIT
 allowed-tools: Bash, Read, Edit, Write, Grep, Glob
@@ -11,7 +11,7 @@ One task, one host-managed worktree, one task branch. The host editor owns task
 worktree creation/restoration/archival; the repository owns environment and runtime
 commands; this skill owns development and handoff. The orchestrator owns integration.
 
-Use when the user explicitly invokes `multi-agent-coder`, or when repository
+Use when the user explicitly invokes `93-multi-agent-coder`, or when repository
 instructions explicitly opt the requested code change in from the current
 host-managed Git linked worktree. A workflow-enabled declaration alone does not
 opt in. Otherwise follow the user's chosen checkout and branch.
@@ -19,7 +19,7 @@ Explicit user instructions and repository rules override these defaults.
 
 ## Shared contract
 
-Keep these rules consistent with multi-agent-orchestrator:
+Keep these rules consistent with 93-multi-agent-orchestrator:
 
 - Default task branch: `agent/<type>/<slug>`; conventional-commit type and short
   English kebab-case slug. Honor an explicit user/repo branch choice. Default base:
@@ -110,5 +110,5 @@ Manual acceptance is required only when the user or repo requires it.
    or state that the task changes are uncommitted. Do not label the commit ready.
    That decision belongs to the developer when reviewing the integration batch.
 
-Hand off merging to multi-agent-orchestrator. Do not merge into the base, delete
+Hand off merging to 93-multi-agent-orchestrator. Do not merge into the base, delete
 task branches, or archive host worktrees from this skill.

@@ -1,9 +1,9 @@
 ---
-name: review-code
+name: 93-code-review
 description: "Expert code review of current git changes with a senior engineer lens. Detects SOLID violations, security risks, and proposes actionable improvements."
 ---
 
-# Code Review Expert
+# Code Review
 
 ## Overview
 

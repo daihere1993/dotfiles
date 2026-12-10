@@ -1,5 +1,5 @@
 ---
-name: brainstorming
+name: 93-brainstorming
 description: "Turn ambiguous product or feature ideas into an approved design before implementation. Use when the user asks to brainstorm, explore, compare, or design a change, or when a requested change has unresolved product, UX, architecture, API, data-model, scope, or trade-off decisions. Skip questions, explanations, reviews, diagnosis, well-scoped bug fixes, mechanical refactors, config or dependency updates, documentation or test-only changes, and implementation from an approved spec or explicit acceptance criteria."
 ---
 
@@ -179,4 +179,4 @@ A browser-based companion for showing mockups, diagrams, and visual options duri
 A question about a UI topic is not automatically a visual question. "What does personality mean in this context?" is a conceptual question — use the terminal. "Which wizard layout works better?" is a visual question — use the browser.
 
 If they agree to the companion, read the detailed guide before proceeding:
-`skills/brainstorming/visual-companion.md`
+`skills/93-brainstorming/visual-companion.md`

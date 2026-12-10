@@ -21,6 +21,10 @@ for skill in skills:
     assert match, f"{skill.name}: missing frontmatter"
     frontmatter = match.group(1)
 
+    assert skill.name.startswith("93-"), (
+        f"{skill.name}: personal skill IDs must use the 93- prefix"
+    )
+
     name = re.search(r"^name: (.+?)\s*$", frontmatter, re.M)
     assert name, f"{skill.name}: missing name"
     assert name.group(1) == skill.name, f"{skill.name}: name is {name.group(1)!r}, expected {skill.name!r}"

@@ -1,9 +1,9 @@
 ---
-name: break-free
+name: 93-break-free
 description: >-
   Architecture-first refactor mode — when the right design requires it, skip backward
   compatibility and data migration. Goal is the best reasonable architecture, not
-  breaking change for its own sake. Invoke via /break-free; use Custom Mode
+  breaking change for its own sake. Invoke via /93-break-free; use Custom Mode
   (Option+Enter) to keep this stance for the whole session.
 disable-model-invocation: true
 icon: rocket
@@ -104,4 +104,4 @@ When committing in break-free mode:
 
 ## Custom Mode
 
-For a full refactor session, invoke `/break-free` and choose **Use as Mode** (Option+Enter on Mac, Alt+Enter on Windows/Linux). The architecture-first, break-when-needed stance applies to every turn until the mode is exited.
+For a full refactor session, invoke `/93-break-free` and choose **Use as Mode** (Option+Enter on Mac, Alt+Enter on Windows/Linux). The architecture-first, break-when-needed stance applies to every turn until the mode is exited.
