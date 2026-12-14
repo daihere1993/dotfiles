@@ -1,6 +1,6 @@
 ---
 name: 93-code-review
-description: "Expert code review of current git changes with a senior engineer lens. Detects SOLID violations, security risks, and proposes actionable improvements."
+description: "Expert code review of current git changes with a senior engineer lens. Applies repository-specific review policies, detects SOLID violations, security risks, and proposes actionable improvements."
 ---
 
 # Code Review
@@ -30,6 +30,13 @@ Perform a structured review of the current git changes with focus on SOLID, arch
 - **No changes**: If `git diff` is empty, inform user and ask if they want to review staged changes or a specific commit range.
 - **Large diff (>500 lines)**: Summarize by file first, then review in batches by module/feature area.
 - **Mixed concerns**: Group findings by logical feature, not just file order.
+
+#### Repository-specific review policies
+
+- Read the applicable repository and directory AGENTS.md instructions for the reviewed paths. Follow their explicit links to review policies, loading only the applicable sections.
+- Apply those checks alongside this checklist, including repository-defined blocking conditions, evidence and deployment reminders. Use the existing severity and findings format.
+- In the summary, report triggered policies, checks performed and any missing evidence. Never infer a live environment is ready from a code review. If a referenced policy is unavailable, report the gap.
+- If no custom policy is declared, continue the standard review. Do not require a policy file or import another repository's rules.
 
 ### 2) SOLID + architecture smells
 
