@@ -77,6 +77,15 @@ Run related checks first, including uncommitted and non-ignored new source files
 Broaden when shared contracts, CI or other global changes justify it. Record what
 actually ran and what remains unverified; time budgets do not turn failures green.
 
+Keep a task branch focused on one business intent. Do not combine unrelated
+schema, runtime infrastructure and product changes merely because they were
+authored together. For backend migrations, allocate the next version from the
+current base and keep the filename number, migration `version` and registry order
+consistent. When a repository exposes integration focused checks, run the
+matching profile before handoff: shared contracts for shared-types/preload/IPC
+changes, dev runtime for supervisor/control/cleanup/profile changes, and
+migration checks for backend schema changes.
+
 Use the repository's runtime commands for functional checks. Prefer its persistent
 start mode when available so the local dev server survives the agent's session.
 Check status before starting a new session and never kill processes using cached PIDs.

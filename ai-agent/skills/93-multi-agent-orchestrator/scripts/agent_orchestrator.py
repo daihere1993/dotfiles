@@ -39,6 +39,10 @@ class Config:
     verify: list[str]
     runtime_status: list[str]
     runtime_stop: list[str]
+    preflight: list[str] | None = None
+    focused_checks: dict[str, list[str]] | None = None
+    cleanup_task: list[str] | None = None
+    cleanup_empty_parent: bool = False
 
 
 @dataclass(frozen=True)
@@ -46,6 +50,7 @@ class Task:
     branch: str
     sha: str
     integrated_sha: str | None = None
+    worktree_path: str | None = None
 
 
 def git(root: Path, *args: str, check: bool = True) -> str:
@@ -91,6 +96,37 @@ def run_stream(root: Path, command: list[str]) -> subprocess.CompletedProcess[by
     return result
 
 
+def run_capture(root: Path, command: list[str]) -> tuple[int, str]:
+    result = subprocess.run(
+        command,
+        cwd=root,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
+    return result.returncode, result.stdout
+
+
+def replace_command_placeholders(command: list[str], values: dict[str, Path | str]) -> list[str]:
+    rendered: list[str] = []
+    for item in command:
+        rendered.append(str(values.get(item, item)) if item.startswith("{") and item.endswith("}") else item)
+    return rendered
+
+
+def artifact_file(prefix: str, suffix: str, payload: dict[str, Any] | None = None) -> Path:
+    directory = Path(tempfile.gettempdir()) / "agent-integration"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    descriptor, name = tempfile.mkstemp(prefix=f"{prefix}-", suffix=suffix, dir=directory)
+    os.close(descriptor)
+    path = Path(name)
+    path.chmod(0o600)
+    if payload is not None:
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
 def load_config(root: Path) -> Config:
     path = root / ".agent-integration.json"
     try:
@@ -129,6 +165,29 @@ def load_config(root: Path) -> Config:
             f"Config schemaVersion must be at least {MIN_CONFIG_SCHEMA_VERSION}",
         )
     verify = command("verify")
+    preflight = command("preflight") if "preflight" in commands else None
+    cleanup_task = command("cleanupTask") if "cleanupTask" in commands else None
+
+    focused_raw = raw.get("focusedChecks")
+    focused_checks: dict[str, list[str]] | None = None
+    if focused_raw is not None:
+        if not isinstance(focused_raw, dict):
+            raise OrchestratorError("config-invalid", "Config focusedChecks must be an object")
+        focused_checks = {}
+        for profile, value in focused_raw.items():
+            if not isinstance(profile, str) or not profile or not isinstance(value, list) or not value or not all(
+                isinstance(item, str) for item in value
+            ):
+                raise OrchestratorError("config-invalid", "Each focusedChecks entry must map a name to a command array")
+            focused_checks[profile] = list(value)
+
+    cleanup_options = raw.get("cleanupOptions", {})
+    if not isinstance(cleanup_options, dict):
+        raise OrchestratorError("config-invalid", "Config cleanupOptions must be an object")
+    cleanup_empty_parent = cleanup_options.get("removeEmptyWorktreeParent", False)
+    if type(cleanup_empty_parent) is not bool:
+        raise OrchestratorError("config-invalid", "cleanupOptions.removeEmptyWorktreeParent must be boolean")
+
     return Config(
         path=path,
         base_branch=base,
@@ -139,6 +198,10 @@ def load_config(root: Path) -> Config:
         verify=verify,
         runtime_status=command("runtimeStatus"),
         runtime_stop=command("runtimeStop"),
+        preflight=preflight,
+        focused_checks=focused_checks,
+        cleanup_task=cleanup_task,
+        cleanup_empty_parent=cleanup_empty_parent,
     )
 
 
@@ -171,11 +234,33 @@ def parse_task_values(values: list[str], argument: str) -> list[Task]:
     return tasks
 
 
+def parse_worktree_paths(values: list[str]) -> dict[str, str]:
+    paths: dict[str, str] = {}
+    for value in values:
+        branch, separator, path = value.partition("=")
+        if not separator or not branch or not path:
+            raise OrchestratorError("invalid-task", "--worktree-path entries must use branch=<absolute-path>")
+        if branch in paths:
+            raise OrchestratorError("invalid-task", f"Branch repeated in --worktree-path: {branch}")
+        paths[branch] = path
+    return paths
+
+
 def verify_full_commit(root: Path, sha: str, label: str) -> None:
     if not FULL_SHA.fullmatch(sha):
         raise OrchestratorError("invalid-sha", f"{label} is not a full commit SHA")
     if not git_ok(root, "cat-file", "-e", f"{sha}^{{commit}}"):
         raise OrchestratorError("unknown-sha", f"{label} does not exist in this repository")
+
+
+def path_absent(path: str | Path | None) -> bool:
+    if path is None:
+        return True
+    try:
+        Path(path).lstat()
+        return False
+    except FileNotFoundError:
+        return True
 
 
 def has_content_diff(root: Path, base_head: str, sha: str) -> bool:
@@ -209,6 +294,139 @@ def runtime_state(root: Path, config: Config) -> dict[str, Any]:
         "output": output.strip(),
         "returncode": result.returncode,
     }
+
+
+def validate_verification_receipt(path: Path, expected_head: str) -> dict[str, Any]:
+    try:
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise OrchestratorError("verification-invalid", "Verification receipt is missing or malformed", str(error)) from error
+    if receipt.get("targetHead") != expected_head:
+        raise OrchestratorError(
+            "verification-invalid",
+            "Verification receipt targets a different commit",
+            {"expected": expected_head, "actual": receipt.get("targetHead")},
+        )
+    if receipt.get("status") != "passed":
+        raise OrchestratorError(
+            "verification-invalid",
+            "Verification receipt is not passed",
+            {"status": receipt.get("status"), "stages": receipt.get("stages")},
+        )
+    stages = receipt.get("stages")
+    if not isinstance(stages, list) or not stages:
+        raise OrchestratorError("verification-invalid", "Verification receipt has no stages", receipt)
+    invalid = [
+        stage
+        for stage in stages
+        if not isinstance(stage, dict) or stage.get("status") not in {"passed", "skipped"} or not isinstance(stage.get("id"), str)
+    ]
+    if invalid:
+        raise OrchestratorError("verification-invalid", "Verification receipt contains invalid stages", invalid)
+    return receipt
+
+
+def validate_cleanup_receipt(
+    path: Path,
+    task: Task,
+    integrated_sha: str | None,
+) -> dict[str, Any]:
+    try:
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise OrchestratorError("cleanup-invalid", "Cleanup receipt is missing or malformed", str(error)) from error
+    if receipt.get("status") not in {"cleaned", "not-present"}:
+        raise OrchestratorError("cleanup-invalid", "Cleanup receipt was not successful", receipt)
+    if receipt.get("branch") != task.branch or receipt.get("sourceSha") != task.sha:
+        raise OrchestratorError("cleanup-invalid", "Cleanup receipt belongs to another task", receipt)
+    if integrated_sha and receipt.get("integratedSha") != integrated_sha:
+        raise OrchestratorError("cleanup-invalid", "Cleanup receipt has the wrong integrated commit", receipt)
+    resources = receipt.get("resources")
+    if not isinstance(resources, list):
+        raise OrchestratorError("cleanup-invalid", "Cleanup receipt has no resource list", receipt)
+    remaining = [
+        resource.get("path")
+        for resource in resources
+        if isinstance(resource, dict) and resource.get("status") == "removed" and not path_absent(resource.get("path"))
+    ]
+    if remaining:
+        raise OrchestratorError(
+            "cleanup-incomplete",
+            "Cleanup receipt resources still exist",
+            {"paths": remaining, "receipt": receipt},
+        )
+    return receipt
+
+
+def preflight_batch(root: Path, config: Config, base_head: str, tasks: list[Task], mode: str) -> dict[str, Any] | None:
+    if not config.preflight:
+        return None
+    plan = artifact_file(
+        "preflight-plan",
+        ".json",
+        {
+            "planSchemaVersion": 1,
+            "repoRoot": str(root),
+            "baseBranch": config.base_branch,
+            "baseHead": base_head,
+            "mergeMode": mode,
+            "tasks": [
+                {
+                    "branch": task.branch,
+                    "sha": task.sha,
+                    "worktreePath": task.worktree_path,
+                }
+                for task in tasks
+            ],
+        },
+    )
+    command = replace_command_placeholders(config.preflight, {"{plan_file}": plan})
+    returncode, output = run_capture(root, command)
+    result = {
+        "status": "passed" if returncode == 0 else "failed",
+        "plan": str(plan),
+        "command": command,
+        "returncode": returncode,
+        "output": output[-32000:],
+    }
+    if returncode != 0:
+        raise OrchestratorError("preflight-failed", "Repository integration preflight failed", result)
+    return result
+
+
+def focused_check(root: Path, expected_head: str, profile: str) -> dict[str, Any]:
+    config = load_config(root)
+    verify_full_commit(root, expected_head, "expected head")
+    if git(root, "rev-parse", "HEAD") != expected_head:
+        raise OrchestratorError("head-moved", f"HEAD is not {expected_head}")
+    if git(root, "status", "--porcelain=v1", "--untracked-files=all").strip():
+        raise OrchestratorError("target-dirty", "Focused checks require a clean target worktree")
+    if not config.focused_checks or profile not in config.focused_checks:
+        return {"status": "not-configured", "profile": profile, "head": expected_head}
+    command = config.focused_checks[profile]
+    returncode, output = run_capture(root, command)
+    result = {
+        "status": "passed" if returncode == 0 else "failed",
+        "profile": profile,
+        "head": expected_head,
+        "command": command,
+        "returncode": returncode,
+        "output": output[-32000:],
+    }
+    if returncode != 0:
+        raise OrchestratorError("focused-check-failed", f"Focused check {profile} failed", result)
+    return result
+
+
+def remove_empty_parent(path: Path) -> str | None:
+    parent = path.parent
+    try:
+        if parent == path.parent.parent or parent.is_symlink() or any(parent.iterdir()):
+            return None
+        parent.rmdir()
+        return str(parent)
+    except FileNotFoundError:
+        return None
 
 
 def ensure_runtime_stopped(root: Path, config: Config, *, may_stop: bool) -> dict[str, Any]:
@@ -286,6 +504,7 @@ def discover(root: Path) -> dict[str, Any]:
             {
                 "branch": branch,
                 "sha": sha,
+                "worktreePath": str(path) if path else None,
                 "task": subjects[-1] if subjects else "",
                 "commits": subjects,
                 "aheadCount": ahead_count,
@@ -304,7 +523,31 @@ def discover(root: Path) -> dict[str, Any]:
         "baseBranch": config.base_branch,
         "baseHead": base_head,
         "candidates": candidates,
+        "overlaps": candidate_overlaps(root, candidates, base_head),
     }
+
+
+def candidate_overlaps(root: Path, candidates: list[dict[str, Any]], base_head: str) -> list[dict[str, Any]]:
+    paths: dict[str, set[str]] = {}
+    for candidate in candidates:
+        if candidate.get("status") != "candidate":
+            continue
+        sha = candidate["sha"]
+        paths[candidate["branch"]] = set(git(root, "diff", "--name-only", f"{base_head}...{sha}").splitlines())
+    overlaps: list[dict[str, Any]] = []
+    branches = list(paths)
+    for index, left in enumerate(branches):
+        for right in branches[index + 1 :]:
+            shared = sorted(paths[left] & paths[right])
+            if shared:
+                overlaps.append(
+                    {
+                        "branches": [left, right],
+                        "sharedPathCount": len(shared),
+                        "samplePaths": shared[:20],
+                    }
+                )
+    return overlaps
 
 
 def clean_base(root: Path, config: Config) -> tuple[str, str, dict[str, Any]]:
@@ -347,10 +590,6 @@ def preflight_tasks(root: Path, tasks: list[Task], base_head: str) -> list[dict[
     return evidence
 
 
-def replace_log_placeholder(command: list[str], log_path: Path) -> list[str]:
-    return [log_path.as_posix() if item == "{verification_log}" else item for item in command]
-
-
 def verification_log(root: Path) -> Path:
     directory = Path(tempfile.gettempdir()) / "agent-integration" / re.sub(r"[^A-Za-z0-9._-]", "-", str(root))
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -369,15 +608,24 @@ def execute_environment(root: Path, config: Config, *, verify: bool) -> dict[str
     if not verify:
         return {"setup": {"command": config.setup, "result": "passed"}, "verification": {"result": "not-requested"}}
     log = verification_log(root)
-    command = replace_log_placeholder(config.verify, log)
+    receipt = artifact_file("verify-receipt", ".json", {})
+    command = replace_command_placeholders(
+        config.verify,
+        {"{verification_log}": log, "{verification_receipt}": receipt},
+    )
     result = run_stream(root, command)
     verification = {
         "command": command,
         "result": "passed" if result.returncode == 0 else "failed",
         "log": str(log),
+        "receipt": str(receipt),
     }
     if result.returncode != 0:
         raise OrchestratorError("verification-failed", "Integration verification failed", verification)
+    if "{verification_receipt}" in config.verify:
+        verification["receiptStatus"] = validate_verification_receipt(receipt, git(root, "rev-parse", "HEAD"))
+    else:
+        receipt.unlink(missing_ok=True)
     if git(root, "status", "--porcelain=v1", "--untracked-files=all").strip():
         raise OrchestratorError("verification-dirty", "Verification left tracked/untracked changes in base")
     return {
@@ -484,7 +732,110 @@ def cleanup_task(root: Path, config: Config, task: Task, final_base: str, *, mod
             }
     worktrees = parse_worktrees(root)
     path = worktrees.get(task.branch)
-    if path:
+    if task.worktree_path:
+        path = Path(task.worktree_path)
+    if config.cleanup_task:
+        if not path:
+            return {
+                "branch": task.branch,
+                "sha": task.sha,
+                "integratedSha": integrated_sha,
+                "mode": mode,
+                "result": "skipped",
+                "reason": "resource-unknown",
+                "cleanup": None,
+            }
+        if not config.allow_worktree_remove:
+            return {
+                "branch": task.branch,
+                "sha": task.sha,
+                "integratedSha": integrated_sha,
+                "mode": mode,
+                "result": "skipped",
+                "reason": "worktree-removal-disabled",
+                "path": str(path),
+            }
+        if path.is_dir() and worktree_status(root, path) == "dirty":
+            return {
+                "branch": task.branch,
+                "sha": task.sha,
+                "integratedSha": integrated_sha,
+                "mode": mode,
+                "result": "skipped",
+                "reason": "dirty-worktree",
+                "path": str(path),
+            }
+        manifest = artifact_file(
+            "cleanup-manifest",
+            ".json",
+            {
+                "schemaVersion": 1,
+                "branch": task.branch,
+                "sourceSha": task.sha,
+                "integratedSha": integrated_sha,
+                "worktreePath": str(path),
+                "worktreeRegistered": task.branch in worktrees,
+            },
+        )
+        receipt = artifact_file("cleanup-receipt", ".json", {})
+        command = replace_command_placeholders(
+            config.cleanup_task,
+            {"{cleanup_manifest}": manifest, "{cleanup_receipt}": receipt},
+        )
+        returncode, output = run_capture(root, command)
+        cleanup_data: dict[str, Any] = {
+            "command": command,
+            "manifest": str(manifest),
+            "receipt": str(receipt),
+            "returncode": returncode,
+            "output": output[-32000:],
+        }
+        if returncode != 0:
+            return {
+                "branch": task.branch,
+                "sha": task.sha,
+                "integratedSha": integrated_sha,
+                "mode": mode,
+                "result": "skipped",
+                "reason": "resource-cleanup-failed",
+                "path": str(path),
+                "cleanup": cleanup_data,
+            }
+        try:
+            cleanup_data["receiptStatus"] = validate_cleanup_receipt(receipt, task, integrated_sha)
+        except OrchestratorError as error:
+            cleanup_data["error"] = {"code": error.code, "message": error.message, "details": error.details}
+            return {
+                "branch": task.branch,
+                "sha": task.sha,
+                "integratedSha": integrated_sha,
+                "mode": mode,
+                "result": "skipped",
+                "reason": "resource-cleanup-invalid",
+                "path": str(path),
+                "cleanup": cleanup_data,
+            }
+        if path.is_dir():
+            removal = subprocess.run(
+                ["git", "worktree", "remove", str(path)],
+                cwd=root,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            if removal.returncode != 0:
+                return {
+                    "branch": task.branch,
+                    "sha": task.sha,
+                    "integratedSha": integrated_sha,
+                    "mode": mode,
+                    "result": "skipped",
+                    "reason": "worktree-remove-failed",
+                    "path": str(path),
+                    "cleanup": cleanup_data,
+                    "stderr": removal.stderr.strip(),
+                }
+    elif path:
         if not config.allow_worktree_remove:
             return {"branch": task.branch, "sha": task.sha, "result": "skipped", "reason": "worktree-removal-disabled", "path": str(path)}
         status = worktree_status(root, path)
@@ -494,6 +845,18 @@ def cleanup_task(root: Path, config: Config, task: Task, final_base: str, *, mod
         result = subprocess.run(["git", "worktree", "remove", str(path)], cwd=root, text=True, capture_output=True, check=False)
         if result.returncode != 0:
             return {"branch": task.branch, "sha": task.sha, "result": "skipped", "reason": "worktree-remove-failed", "stderr": result.stderr.strip()}
+    removed_parent = remove_empty_parent(path) if config.cleanup_empty_parent else None
+    if path and not path_absent(path):
+        return {
+            "branch": task.branch,
+            "sha": task.sha,
+            "integratedSha": integrated_sha,
+            "mode": mode,
+            "result": "failed",
+            "reason": "worktree-path-remained",
+            "path": str(path),
+            "resourceCleanup": cleanup_data["receiptStatus"] if config.cleanup_task else "legacy-runtime-stop",
+        }
     delete_command = ["git", "branch", "-d" if contained else "-D", task.branch]
     result = subprocess.run(delete_command, cwd=root, text=True, capture_output=True, check=False)
     if result.returncode != 0:
@@ -505,6 +868,8 @@ def cleanup_task(root: Path, config: Config, task: Task, final_base: str, *, mod
         "mode": mode,
         "result": "deleted",
         "worktreeRemoved": path is not None,
+        "emptyParentRemoved": removed_parent,
+        "resourceCleanup": cleanup_data["receiptStatus"] if config.cleanup_task else "legacy-runtime-stop",
     }
 
 
@@ -523,7 +888,14 @@ def run_locked(command_name: str, root: Path, action) -> dict[str, Any]:
         return {"status": "lock-busy", "command": command_name}
 
 
-def integrate(root: Path, expected_base: str, merges: list[Task], cleanups: list[Task], mode: str) -> dict[str, Any]:
+def integrate(
+    root: Path,
+    expected_base: str,
+    merges: list[Task],
+    cleanups: list[Task],
+    mode: str,
+    integration_branch: str | None = None,
+) -> dict[str, Any]:
     for task in cleanups:
         if task.branch not in {item.branch for item in merges}:
             raise OrchestratorError("invalid-cleanup", f"Cleanup branch was not part of merge batch: {task.branch}")
@@ -532,7 +904,19 @@ def integrate(root: Path, expected_base: str, merges: list[Task], cleanups: list
         config = load_config(root)
         _, starting_base, runtime = require_expected_base(root, config, expected_base)
         evidence = preflight_tasks(root, merges, starting_base)
+        repository_preflight = preflight_batch(root, config, starting_base, merges, mode)
         final_base = starting_base
+        if integration_branch:
+            existing = git(root, "rev-parse", "--verify", integration_branch, check=False)
+            if existing and existing != starting_base:
+                raise OrchestratorError(
+                    "integration-branch-invalid",
+                    "Existing integration branch does not start at the approved base",
+                    {"branch": integration_branch, "expected": starting_base, "actual": existing},
+                )
+            if not existing:
+                git(root, "branch", integration_branch, starting_base)
+            git(root, "switch", integration_branch)
         merges_result: list[dict[str, Any]] = []
         environment: dict[str, Any] = {}
         try:
@@ -561,6 +945,7 @@ def integrate(root: Path, expected_base: str, merges: list[Task], cleanups: list
                 "environment": environment,
                 "cleanup": [],
                 "runtime": runtime_state(root, config),
+                "integrationBranch": integration_branch,
             }
             if error.code == "verification-failed":
                 payload["status"] = "verification-failed"
@@ -568,26 +953,55 @@ def integrate(root: Path, expected_base: str, merges: list[Task], cleanups: list
             raise StoreResult(payload) from error
 
         integrated_by_branch = {str(item.get("branch")): item.get("integratedSha") for item in merges_result}
+        if integration_branch:
+            current_base = git(root, "rev-parse", config.base_branch)
+            if current_base != starting_base:
+                return {
+                    "status": "publish-conflict",
+                    "message": "Base moved while integration branch was verified",
+                    "baseBranch": config.base_branch,
+                    "startingBaseHead": starting_base,
+                    "finalBaseHead": current_base,
+                    "integrationBranchHead": git(root, "rev-parse", integration_branch),
+                    "integrationBranch": integration_branch,
+                    "preflight": repository_preflight or {"status": "not-configured"},
+                    "merges": merges_result,
+                    "environment": environment,
+                    "cleanup": [],
+                    "runtime": runtime_state(root, config),
+                }
+            git(root, "switch", config.base_branch)
+            git(root, "merge", "--ff-only", integration_branch)
+            final_base = git(root, "rev-parse", "HEAD")
         cleanup_results = [
             cleanup_task(
                 root,
                 merged_config,
-                Task(task.branch, task.sha, integrated_by_branch.get(task.branch)),
+                Task(
+                    task.branch,
+                    task.sha,
+                    integrated_by_branch.get(task.branch),
+                    task.worktree_path,
+                ),
                 final_base,
                 mode=mode,
             )
             for task in cleanups
         ]
         failed_cleanup = any(item["result"] not in {"deleted"} for item in cleanup_results)
+        if integration_branch and not failed_cleanup:
+            git(root, "branch", "-D", integration_branch)
         return {
             "status": "cleanup-failed" if failed_cleanup else "verified-and-cleaned" if cleanups else "verified",
             "baseBranch": config.base_branch,
             "startingBaseHead": starting_base,
             "finalBaseHead": final_base,
+            "preflight": repository_preflight or {"status": "not-configured"},
             "merges": merges_result,
             "environment": environment,
             "cleanup": cleanup_results,
             "runtime": runtime_state(root, config),
+            "integrationBranch": integration_branch,
         }
 
     try:
@@ -671,6 +1085,20 @@ def parser() -> argparse.ArgumentParser:
     discover_parser = sub.add_parser("discover")
     discover_parser.add_argument("--repo", required=True)
     discover_parser.add_argument("--json", action="store_true")
+    sub.add_parser("preflight")
+    preflight_parser = sub.choices["preflight"]
+    preflight_parser.add_argument("--repo", required=True)
+    preflight_parser.add_argument("--expected-base-head", required=True)
+    preflight_parser.add_argument("--merge", action="append", default=[], required=True)
+    preflight_parser.add_argument("--worktree-path", action="append", default=[])
+    preflight_parser.add_argument("--merge-mode", choices=("squash", "merge"), default="squash")
+    preflight_parser.add_argument("--result-file")
+    sub.add_parser("focused-check")
+    focused_parser = sub.choices["focused-check"]
+    focused_parser.add_argument("--repo", required=True)
+    focused_parser.add_argument("--expected-head", required=True)
+    focused_parser.add_argument("--profile", required=True)
+    focused_parser.add_argument("--result-file")
     for name in ("integrate", "verify", "cleanup"):
         command = sub.add_parser(name)
         command.add_argument("--repo", required=True)
@@ -678,6 +1106,7 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument("--result-file")
         if name == "integrate":
             command.add_argument("--merge", action="append", default=[], required=True)
+            command.add_argument("--worktree-path", action="append", default=[])
             command.add_argument("--cleanup", action="append", default=[])
             command.add_argument(
                 "--merge-mode",
@@ -685,8 +1114,10 @@ def parser() -> argparse.ArgumentParser:
                 default="squash",
                 help="1/squash compresses each task into one base commit; 2/merge preserves task commits",
             )
+            command.add_argument("--integration-branch")
         elif name == "cleanup":
             command.add_argument("--cleanup", action="append", default=[], required=True)
+            command.add_argument("--worktree-path", action="append", default=[])
     return result
 
 
@@ -697,17 +1128,49 @@ def main() -> int:
     try:
         if args.command == "discover":
             payload = discover(root)
+        elif args.command == "preflight":
+            config = load_config(root)
+            base = args.expected_base_head
+            merges = parse_task_values(args.merge, "--merge")
+            paths = parse_worktree_paths(args.worktree_path)
+            merges = [Task(task.branch, task.sha, worktree_path=paths.get(task.branch)) for task in merges]
+            payload = preflight_batch(root, config, base, merges, args.merge_mode) or {
+                "status": "not-configured",
+                "baseHead": base,
+            }
+        elif args.command == "focused-check":
+            payload = focused_check(root, args.expected_head, args.profile)
         elif args.command == "integrate":
             merges = parse_task_values(args.merge, "--merge")
+            paths = parse_worktree_paths(args.worktree_path)
+            merges = [Task(task.branch, task.sha, worktree_path=paths.get(task.branch)) for task in merges]
             cleanups = parse_task_values(args.cleanup, "--cleanup")
-            payload = integrate(root, args.expected_base_head, merges, cleanups, args.merge_mode)
+            cleanups = [Task(task.branch, task.sha, task.integrated_sha, paths.get(task.branch)) for task in cleanups]
+            payload = integrate(
+                root,
+                args.expected_base_head,
+                merges,
+                cleanups,
+                args.merge_mode,
+                args.integration_branch,
+            )
         elif args.command == "verify":
             payload = verify(root, args.expected_base_head)
         else:
             tasks = parse_task_values(args.cleanup, "--cleanup")
+            paths = parse_worktree_paths(args.worktree_path)
+            tasks = [Task(task.branch, task.sha, task.integrated_sha, paths.get(task.branch)) for task in tasks]
             payload = cleanup(root, args.expected_base_head, tasks)
         emit(payload, result_file)
-        return 0 if payload.get("status") in {"discovered", "verified", "verified-and-cleaned", "cleaned"} else 1
+        success = {
+            "discovered",
+            "verified",
+            "verified-and-cleaned",
+            "cleaned",
+            "passed",
+            "not-configured",
+        }
+        return 0 if payload.get("status") in success else 1
     except OrchestratorError as error:
         emit(
             {

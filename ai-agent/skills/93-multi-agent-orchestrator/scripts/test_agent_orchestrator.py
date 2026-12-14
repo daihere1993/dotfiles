@@ -222,6 +222,83 @@ class OrchestratorCliTests(unittest.TestCase):
         self.assertTrue(git_true(root, "merge-base", "--is-ancestor", integrated, "main"))
         self.assertEqual(git(root, "branch", "--list", "agent/test", "--format=%(refname:short)"), "agent/test")
 
+    def test_repository_preflight_failure_stops_before_merge(self):
+        temporary, root, task_root, base, task = make_fixture()
+        config = json.loads((root / ".agent-integration.json").read_text())
+        config["commands"]["preflight"] = command_output("raise SystemExit('collision')")
+        (root / ".agent-integration.json").write_text(json.dumps(config), encoding="utf-8")
+        git(root, "add", ".agent-integration.json")
+        git(root, "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-m", "preflight")
+        base = git(root, "rev-parse", "main")
+        payload = cli(
+            "integrate", "--repo", str(root), "--expected-base-head", base,
+            "--merge", f"agent/test={task}",
+        )
+        self.assertEqual(payload["_returncode"], 1, payload)
+        self.assertEqual(payload["status"], "preflight-failed")
+        self.assertEqual(git(root, "rev-parse", "main"), base)
+        self.assertEqual(git(root, "branch", "--list", "agent/test", "--format=%(refname:short)"), "agent/test")
+
+    def test_verification_receipt_mismatch_rejects_the_run(self):
+        temporary, root, task_root, base, task = make_fixture()
+        config = json.loads((root / ".agent-integration.json").read_text())
+        config["commands"]["verify"] = command_output(
+            "import json,sys; json.dump({'schemaVersion':1,'status':'passed','targetHead':'wrong','stages':[{'id':'x','status':'passed'}]},open(sys.argv[2],'w'))"
+        )
+        config["commands"]["verify"].extend(["{verification_log}", "{verification_receipt}"])
+        (root / ".agent-integration.json").write_text(json.dumps(config), encoding="utf-8")
+        git(root, "add", ".agent-integration.json")
+        git(root, "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-m", "receipt config")
+        base = git(root, "rev-parse", "main")
+        payload = cli(
+            "integrate", "--repo", str(root), "--expected-base-head", base,
+            "--merge", f"agent/test={task}",
+        )
+        self.assertEqual(payload["_returncode"], 1, payload)
+        self.assertEqual(payload["status"], "verification-invalid")
+
+    def test_cleanup_manifest_uses_an_approved_worktree_path(self):
+        temporary, root, task_root, base, task = make_fixture()
+        config = json.loads((root / ".agent-integration.json").read_text())
+        config["commands"]["cleanupTask"] = command_output(
+            "import json,sys; manifest=json.load(open(sys.argv[1])); json.dump("
+            "{'schemaVersion':1,'status':'cleaned','branch':manifest['branch'],'sourceSha':manifest['sourceSha'],"
+            "'integratedSha':manifest['integratedSha'],'resources':[{'kind':'managed','path':'/tmp/orchestrator-test-removed','status':'removed'}]},"
+            "open(sys.argv[2],'w'))"
+        )
+        config["commands"]["cleanupTask"].extend(["{cleanup_manifest}", "{cleanup_receipt}"])
+        (root / ".agent-integration.json").write_text(json.dumps(config), encoding="utf-8")
+        git(root, "add", ".agent-integration.json")
+        git(root, "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-m", "cleanup config")
+        base = git(root, "rev-parse", "main")
+        payload = cli(
+            "integrate",
+            "--repo", str(root),
+            "--expected-base-head", base,
+            "--merge", f"agent/test={task}",
+            "--cleanup", f"agent/test={task}",
+            "--worktree-path", f"agent/test={task_root}",
+        )
+        self.assertEqual(payload["_returncode"], 0, payload)
+        self.assertEqual(payload["cleanup"][0]["result"], "deleted")
+        self.assertEqual(payload["cleanup"][0]["resourceCleanup"]["status"], "cleaned")
+        self.assertFalse(task_root.exists())
+
+    def test_temp_integration_branch_fast_forwards_only_after_verification(self):
+        temporary, root, task_root, base, task = make_fixture()
+        payload = cli(
+            "integrate",
+            "--repo", str(root),
+            "--expected-base-head", base,
+            "--merge", f"agent/test={task}",
+            "--integration-branch", "agent/integration/test",
+        )
+        self.assertEqual(payload["_returncode"], 0, payload)
+        self.assertEqual(payload["status"], "verified")
+        self.assertEqual(git(root, "rev-parse", "main"), payload["finalBaseHead"])
+        result = subprocess.run(["git", "rev-parse", "--verify", "agent/integration/test"], cwd=root, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+
     def test_cleanup_rejects_a_moved_branch_tip(self):
         temporary, root, task_root, base, task = make_fixture()
         git(task_root, "checkout", "--detach", "main")

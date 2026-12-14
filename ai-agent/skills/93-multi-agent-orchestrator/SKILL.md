@@ -68,8 +68,12 @@ or `1 1 1` for that displayed batch. Silence is not approval. Offer the
 numbered choices below for overrides. Collect any overrides and the planned
 rebase of behind branches in the same exchange. Explain that rebase rewrites
 task commits and that missing worktrees will use direct integration. Bind
-approval to the displayed base SHA, selected branches, task SHAs, and order.
-Never silently substitute a new tip, branch, or order.
+approval to the displayed base SHA, selected branches, task SHAs, order, and
+worktree paths. Cleanup approval also includes the exact task's Git worktree,
+ignored build artifacts, repo-managed checkout data, logs, socket/lease and an
+empty immediate host-parent directory. It never includes shared baselines,
+shared model assets, main's data, other tasks, production data or Git object
+history. Never silently substitute a new tip, branch, path, or order.
 
 Use these numbered choices:
 
@@ -93,6 +97,9 @@ from the just-rendered table and may use `branch` names that uniquely match
 candidate rows or exact `branch=<full-sha>` entries. Resolve branch names to the
 displayed full SHAs before execution; if a name is ambiguous, missing, stale or
 not a candidate, stop and report instead of guessing.
+
+If discovery reports missing worktree paths, preserve those exact paths for
+cleanup approval. A missing path is not authorization to guess an orphan.
 
 Cleanup approval covers only the exact named tasks. It authorizes stopping that
 task's runtime, removing only its clean worktree when repository config allows
@@ -165,6 +172,11 @@ Inside the lock:
 - Stop the base checkout's own runtime through repository commands before merges
   or dependency replacement. Do not stop other task sessions without authorization.
 - Record the starting base SHA. Never fetch/pull or rewrite base history.
+- When the repository configures `commands.preflight`, run it after the generic
+  SHA/worktree audit and before the first merge. A preflight blocker stops the
+  batch; do not edit task branches or resolve the conflict during this gate.
+- Repository preflight owns semantic collision rules such as migration versions,
+  shared contracts, IPC and runtime paths. Orchestrator only serializes execution.
 
 ## Prepare behind branches in their worktrees
 
@@ -198,6 +210,12 @@ fixes. Other tip movement requires a fresh developer decision. In the configured
 release the helper lock and pass the recorded base and mapped SHAs to the CLI; its
 locked preflight detects movement in the gap. In the manual flow retain the lock.
 
+When a merge conflict is understood and repaired on the target, immediately run
+the repository's focused check profile for the touched risk area (for example
+migrations, shared contracts or dev runtime). A focused check is recovery
+feedback, not final authorization; after routine repairs pass, rerun the complete
+configured verification on the exact final commit.
+
 ## Integrate immutable commits and verify
 
 For each still-approved candidate recheck the ref, then integrate the immutable
@@ -224,10 +242,13 @@ merge, preserve earlier completed merges and report the exact unresolved state.
 After the batch, run the repository setup command, then its complete integration
 verification against the resulting target commit. For configured repositories,
 `commands.verify` owns the required checks, their order, and any build reuse or
-parallelism. Use repository-documented focused checks for early feedback or
-to verify a repair, then run the complete entry point on the final commit. Cleanup requires a passing complete verification on the exact target
-commit. If the verification command reports separate stage logs, read the log
-for the failing stage before deciding whether to retry.
+an optional verification receipt. Orchestrator validates a receipt's target HEAD,
+passed status and stage coverage when the verify command requests a receipt. Use
+repository-documented focused checks for early feedback or to verify a repair,
+then run the complete entry point on the final commit. Cleanup requires a passing
+complete verification on the exact target commit. If the verification command
+reports separate stage logs, read the log for the failing stage before deciding
+whether to retry.
 Do not republish baselines, reset profiles or substitute empty onboarding data as
 part of routine integration. Five/thirty-minute estimates are progress checkpoints,
 not correctness limits.
@@ -288,12 +309,18 @@ Immediately before each deletion, under the integration lock:
    retrying. Do not remove a host worktree yourself without explicit authorization.
 
 When the user has explicitly approved cleanup and repository config sets
-`allowWorktreeRemove: true`, the CLI may remove that exact clean worktree with
-`git worktree remove <path>` (without force) before `git branch -d` or the
-verified squash-mode `git branch -D`. If removal fails, retain the branch
-while checking for the partial-removal case below. This explicit-cleanup
-exception does not authorize touching another worktree, persisted debugging
-data or ignored personal data.
+`allowWorktreeRemove: true` and configures `commands.cleanupTask`, the CLI first
+invokes that exact-task resource hook and validates its receipt. The hook owns
+runtime stop and repository-managed checkout resources; it must run even when a
+cached runtime status says stopped. Only after a successful receipt may the CLI
+remove the clean Git worktree without force, delete the branch, and optionally
+remove an immediate empty parent directory with `rmdir`. If the hook, receipt,
+resource absence check or worktree removal fails, retain the branch and report
+the exact blocker. Missing worktrees still run the resource hook with their
+approved source path; unmatched managed data is reported, not guessed. These
+rules do not authorize touching another worktree, shared baselines, shared model
+assets, main's data, production data, unrelated orphan data or ignored personal
+data.
 
 ### Recover a partial worktree removal
 
