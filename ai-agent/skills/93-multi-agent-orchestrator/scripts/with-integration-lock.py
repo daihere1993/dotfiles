@@ -3,6 +3,7 @@
 
 import argparse
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -28,6 +29,9 @@ def main():
         return 75
     os.chdir(repo)
     try:
+        if os.name == "nt":
+            # The holder must stay alive until its child exits on Windows.
+            return subprocess.call(command)
         os.execvp(command[0], command)
     finally:
         lock_context.__exit__(None, None, None)

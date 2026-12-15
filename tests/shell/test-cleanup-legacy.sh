@@ -44,6 +44,10 @@ execute_legacy_cleanup "$home_directory" "$uid"
 [[ -d "$home_directory/.cursor/skills/unrelated-directory" ]]
 [[ ! -e "$home_directory/.local/bin/dot" && ! -L "$home_directory/.local/bin/dot" ]]
 [[ ! -e "$legacy_root" ]]
+backups=("$home_directory"/.dotfiles-legacy.*)
+[[ -d "${backups[0]}/.local/state/dotfiles/platforms" ]]
+[[ -L "${backups[0]}/.local/bin/dot" ]]
+[[ -L "${backups[0]}/.codex/AGENTS.md" ]]
 preflight_legacy_cleanup "$home_directory" "$uid"
 if print_cleanup_plan >/dev/null; then
   echo "idempotent cleanup reported work" >&2

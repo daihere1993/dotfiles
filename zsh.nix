@@ -39,25 +39,14 @@
       expireDuplicatesFirst = true;
     };
 
-    shellAliases = {
-      ".." = "cd ..";
-      add = "git add .";
-      gb = "git branch";
-      gs = "git status";
-      gl = "git log --oneline --graph --decorate -20";
-      push = "git push";
-      pull = "git pull";
-      cc = "claude --dangerously-skip-permissions";
-      co = "codex --dangerously-bypass-approvals-and-sandbox";
-      cow = "codex --dangerously-bypass-approvals-and-sandbox --worktree";
-    };
-
     # Keep a managed login file even though no login-only initialization is needed.
     profileExtra = ''
       # Login shell initialization is managed by Home Manager.
     '';
 
     initContent = ''
+      ${builtins.readFile ./home/config/aliases.sh}
+
       # API-key authentication must not depend on Cursor's saved-login keychain entry.
       export AGENT_CLI_CREDENTIAL_STORE=file
 
@@ -72,9 +61,9 @@
 
       # Use Clash Verge only while its local mixed port is listening.
       if /usr/bin/nc -z -G 1 127.0.0.1 7897 >/dev/null 2>&1; then
-        export http_proxy=http://127.0.0.1:7897
-        export https_proxy=http://127.0.0.1:7897
-        export HTTPS_PROXY=http://127.0.0.1:7897
+        [[ -n "$http_proxy" ]] || export http_proxy=http://127.0.0.1:7897
+        [[ -n "$https_proxy" ]] || export https_proxy=http://127.0.0.1:7897
+        [[ -n "$HTTPS_PROXY" ]] || export HTTPS_PROXY=http://127.0.0.1:7897
       else
         # Remove stale Clash settings inherited from a parent shell.
         [[ ''${http_proxy-} == http://127.0.0.1:7897 ]] && unset http_proxy
@@ -90,16 +79,6 @@
   programs.starship = {
     enable = true;
     enableZshIntegration = true;
-    settings = {
-      add_newline = false;
-      format = "$directory$git_branch$git_status$git_metrics$cmd_duration$line_break$character";
-      character = {
-        success_symbol = "[❯](purple)";
-        error_symbol = "[❯](red)";
-      };
-      cmd_duration.format = "[$duration]($style) ";
-      git_branch.symbol = "";
-      git_metrics.disabled = false;
-    };
+    settings = builtins.fromTOML (builtins.readFile ./home/config/starship.toml);
   };
 }

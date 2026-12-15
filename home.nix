@@ -54,6 +54,12 @@ let
 
   # Mermaid renderer for Neovim markdown preview.
   bm = pkgs.callPackage ./packages/bm.nix { };
+  manifest = builtins.fromJSON (builtins.readFile ./shared/packages.json);
+  resolveTool = item:
+    lib.attrByPath (lib.splitString "." item.mac)
+      (throw "Unknown Nix package in shared/packages.json: ${item.mac}")
+      pkgs;
+  nixTools = map resolveTool (builtins.filter (item: item.nix or false) manifest);
 
   # Keep the tracked scripts authoritative while exposing short launch commands.
   mkDotfilesCommand = name:
@@ -62,16 +68,7 @@ let
         printf '%s\n' "${name} requires a valid dotfiles checkout" >&2
         exit 1
       fi
-      current_directory=$(pwd -P)
-      case "$current_directory/" in
-        "$repository/"*)
-          exec "$repository/scripts/${name}.sh" "$@"
-          ;;
-        *)
-          printf '%s\n' "${name} must be run from inside the dotfiles checkout" >&2
-          exit 1
-          ;;
-      esac
+      exec "$repository/scripts/${name}.sh" "$@"
     '';
   dotfilesCommands = map mkDotfilesCommand [
     "bootstrap"
@@ -90,23 +87,10 @@ in
     stateVersion = "26.05";
 
     # Shared development tools plus Neovim's direct command-line dependencies.
-    packages = with pkgs; [
-      nodejs
-      (python3.withPackages (ps: [ ps.pyyaml ]))
-      pnpm
-      curl
-      jq
-      ripgrep
-      fd
-      tree-sitter
-      gnumake
-      unzip
+    packages = nixTools ++ [
+      (pkgs.python3.withPackages (ps: [ ps.pyyaml ]))
       bm
-    ] ++ dotfilesCommands ++ [
-      # Terminal fonts: Latin/icons plus CJK fallback for WezTerm.
-      nerd-fonts.hack
-      sarasa-gothic
-    ];
+    ] ++ dotfilesCommands;
   };
   fonts.fontconfig.enable = true;
   home.sessionVariables.EDITOR = "nvim";
@@ -116,16 +100,10 @@ in
   # Keep the portable Git configuration here; machine-local overrides stay untracked.
   programs.git = {
     enable = true;
-    settings = {
-      user = {
-        name = "daihere1993";
-        email = "daihere1993@gmail.com";
-      };
-      init.defaultBranch = "main";
-      push.autoSetupRemote = true;
-      pull.rebase = true;
-    };
-    includes = [{ path = "~/.config/git/local.inc"; }];
+    includes = [
+      { path = "${repositoryRoot}/home/config/git.inc"; }
+      { path = "~/.config/git/local.inc"; }
+    ];
   };
 
   # Terminal Git UI; installs the binary and manages ~/.config/lazygit/config.yml.
@@ -161,6 +139,10 @@ in
 
   # Neovim 0.12 supplies vim.pack, which the tracked Lua configuration requires.
   assertions = [
+    {
+      assertion = lib.all lib.isDerivation nixTools;
+      message = "Every nix entry in shared/packages.json must resolve to a package";
+    }
     {
       assertion = lib.versionAtLeast pkgs.neovim-unwrapped.version "0.12";
       message = "Neovim 0.12 or newer is required by the vim.pack configuration";

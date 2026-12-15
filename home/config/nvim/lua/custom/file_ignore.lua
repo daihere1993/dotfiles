@@ -16,8 +16,8 @@ M.entries = {
 }
 
 local name_to_telescope_pattern = {
-  ['.git'] = '%.git/',
-  ['node_modules'] = 'node_modules/',
+  ['.git'] = '%.git[/\\]',
+  ['node_modules'] = 'node_modules[/\\]',
   ['.DS_Store'] = '%.DS_Store$',
   ['thumbs.db'] = 'thumbs%.db$',
 }

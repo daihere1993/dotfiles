@@ -18,6 +18,11 @@ cp "$repository/scripts/bind-clash-verge-profiles.rb" "$fixture_repository/scrip
 # files later to verify cleanup, so make only this temporary copy writable.
 chmod -R u+w "$fixture_repository/home/config/clash-verge"
 
+unset CLASH_VERGE_MERGE_UID CLASH_VERGE_RULES_UID CLASH_VERGE_REMOTE_UIDS CLASH_VERGE_PROXY_GROUP
+export CLASH_VERGE_PROFILES_DIR=$profiles_directory
+sync_clash_verge "$fixture_repository" "$fixture_home"
+[[ -z "$(ls -A "$profiles_directory")" ]]
+
 cat >"$fixture_home/.config/clash-verge/local.inc" <<'EOF'
 CLASH_VERGE_MERGE_UID=TestMergeUid
 CLASH_VERGE_RULES_UID=TestRulesUid
@@ -45,10 +50,29 @@ items:
   type: rules
   name: Shared Rules
   file: LocalRules.yaml
+- uid: TestMergeUid
+  type: merge
+  file: TestMergeUid.yaml
+- uid: TestRulesUid
+  type: rules
+  file: TestRulesUid.yaml
+- uid: Unselected
+  type: remote
+  option:
+    merge: OriginalMerge
+    rules: OriginalRules
 EOF
 
-DISCOVERED_HOME=$fixture_home
-CLASH_VERGE_PROFILES_DIR=$profiles_directory
+index="$temporary/clash-verge/profiles.yaml"
+cp "$index" "$temporary/original"
+printf 'manual merge\n' >"$profiles_directory/TestMergeUid.yaml"
+printf 'manual rules\n' >"$profiles_directory/TestRulesUid.yaml"
+sync_clash_verge "$fixture_repository" "$fixture_home"
+cmp "$index" "$temporary/original"
+backups=("$temporary"/clash-verge/dotfiles-backup-*)
+grep -qx 'manual merge' "${backups[0]}/TestMergeUid.yaml"
+grep -qx 'manual rules' "${backups[0]}/TestRulesUid.yaml"
+echo "CLASH_VERGE_REMOTE_UIDS='RemoteOne RemoteTwo'" >> "$fixture_home/.config/clash-verge/local.inc"
 sync_clash_verge "$fixture_repository" "$fixture_home"
 
 merge_target="$profiles_directory/TestMergeUid.yaml"
@@ -76,16 +100,28 @@ fi
 
 /usr/bin/ruby -ryaml -e '
   profiles = YAML.load_file(ARGV.fetch(0))
-  remotes = profiles.fetch("items").select { |item| item["type"] == "remote" }
+  remotes = profiles.fetch("items").select { |item| %w[RemoteOne RemoteTwo].include?(item["uid"]) }
+  abort "missing selected subscriptions" unless remotes.size == 2
+  other = profiles.fetch("items").find { |item| item["uid"] == "Unselected" }
+  abort "unexpected rebind" unless other["option"] == {"merge"=>"OriginalMerge", "rules"=>"OriginalRules"}
   abort "not all remote profiles were bound" unless remotes.all? { |item| item.dig("option", "merge") == "TestMergeUid" && item.dig("option", "rules") == "TestRulesUid" }
   first = remotes.fetch(0).fetch("option")
   abort "existing profile options were not preserved" unless first["script"] == "KeepScript" && first["proxies"] == "KeepProxies" && first["groups"] == "KeepGroups"
   abort "non-remote profile was modified" unless profiles.fetch("items").fetch(2).fetch("type") == "rules"
 ' "$(dirname "$profiles_directory")/profiles.yaml"
 
-second_binding=$(/usr/bin/ruby "$fixture_repository/scripts/bind-clash-verge-profiles.rb" \
-  "$(dirname "$profiles_directory")/profiles.yaml" TestMergeUid TestRulesUid)
-[[ "$second_binding" == 'Bound 0 Clash Verge remote profile(s) to merge=TestMergeUid, rules=TestRulesUid.' ]]
+second_binding=$(sync_clash_verge "$fixture_repository" "$fixture_home")
+[[ "$second_binding" == *'Bound 0 Clash Verge remote profile(s) to merge=TestMergeUid, rules=TestRulesUid.'* ]]
+backups=("$temporary"/clash-verge/dotfiles-backup-*)
+[[ ${#backups[@]} == 2 ]]
+cmp "$temporary/original" "$temporary"/clash-verge/dotfiles-backup-*/profiles.yaml
+
+mv "$rules_target" "$temporary/protected"
+ln -s "$temporary/protected" "$rules_target"
+if (sync_clash_verge "$fixture_repository" "$fixture_home") 2>/dev/null; then
+  echo "linked rules target was accepted" >&2
+  exit 1
+fi
 
 conflict_home="$temporary/conflict-home"
 conflict_profiles_directory="$temporary/clash-verge-conflict/profiles"

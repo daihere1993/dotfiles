@@ -41,14 +41,14 @@ def commit_upgrade(repository, latest)
     return
   end
 
-  _, diff_status = git(repository, "diff", "--cached", "--quiet")
+  _, diff_status = git(repository, "diff", "--cached", "--quiet", "--", "packages/codex.nix")
   if diff_status.success?
     warn "Codex: nothing to commit for #{latest}"
     return
   end
 
   _, commit_status = git(
-    repository, "commit", "-m", "chore(codex): bump CLI to #{latest}"
+    repository, "commit", "--only", "-m", "chore(codex): bump CLI to #{latest}", "--", "packages/codex.nix"
   )
   unless commit_status.success?
     warn "Codex: commit failed; the upgrade is staged, commit it manually"
@@ -110,7 +110,7 @@ def update(repository)
     File.rename(candidate.path, definition)
   end
   puts "Codex: #{current} -> #{latest}"
-  commit_upgrade(repository, latest)
+  puts "Codex: review packages/codex.nix before committing manually"
 end
 
 def main(arguments)

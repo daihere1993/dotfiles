@@ -26,21 +26,15 @@ discover_home() {
 
 load_local_config() {
   local local_inc=$1
-  CLASH_VERGE_MERGE_UID=${CLASH_VERGE_MERGE_UID:-mcHzRvxuE1Af}
-  CLASH_VERGE_RULES_UID=${CLASH_VERGE_RULES_UID:-rgJovenHHCl1}
-  CLASH_VERGE_PROXY_GROUP=${CLASH_VERGE_PROXY_GROUP:-'🔰 代理'}
+  CLASH_VERGE_MERGE_UID=${CLASH_VERGE_MERGE_UID:-}
+  CLASH_VERGE_RULES_UID=${CLASH_VERGE_RULES_UID:-}
+  CLASH_VERGE_PROXY_GROUP=${CLASH_VERGE_PROXY_GROUP:-}
+  CLASH_VERGE_REMOTE_UIDS=${CLASH_VERGE_REMOTE_UIDS:-}
 
   if [[ -f "$local_inc" ]]; then
     # shellcheck disable=SC1090
     source "$local_inc"
   fi
-
-  [[ "$CLASH_VERGE_MERGE_UID" =~ ^[A-Za-z0-9]+$ ]] \
-    || die "CLASH_VERGE_MERGE_UID must be an alphanumeric Clash Verge profile UID"
-  [[ "$CLASH_VERGE_RULES_UID" =~ ^[A-Za-z0-9]+$ ]] \
-    || die "CLASH_VERGE_RULES_UID must be an alphanumeric Clash Verge profile UID"
-  [[ -n "$CLASH_VERGE_PROXY_GROUP" ]] \
-    || die "CLASH_VERGE_PROXY_GROUP must not be empty"
 }
 
 sync_clash_verge() {
@@ -50,7 +44,7 @@ sync_clash_verge() {
   local local_inc="$home_directory/.config/clash-verge/local.inc"
   local merge_source="$repository/home/config/clash-verge/github-merge.yaml"
   local rules_template="$repository/home/config/clash-verge/github-rules.yaml.in"
-  local profiles_config merge_target rules_target
+  local profiles_config
 
   [[ -d "$profiles_directory" ]] || {
     echo "Clash Verge profiles directory not found; skipping clash-verge sync."
@@ -61,35 +55,15 @@ sync_clash_verge() {
 
   load_local_config "$local_inc"
 
-  merge_target="$profiles_directory/${CLASH_VERGE_MERGE_UID}.yaml"
-  rules_target="$profiles_directory/${CLASH_VERGE_RULES_UID}.yaml"
-
-  if [[ -e "$merge_target" && ! -L "$merge_target" ]]; then
-    if diff -q "$merge_source" "$merge_target" >/dev/null 2>&1 \
-      || { grep -Fq '+.github.com' "$merge_target" && grep -Fq 'ssh.github.com' "$merge_target"; }; then
-      rm "$merge_target"
-    else
-      die "refusing to replace non-symlink merge profile: $merge_target"
-    fi
+  if [[ -z "$CLASH_VERGE_MERGE_UID$CLASH_VERGE_RULES_UID$CLASH_VERGE_PROXY_GROUP$CLASH_VERGE_REMOTE_UIDS" ]]; then
+    echo "No local Clash Verge mapping; skipping sync."
+    return 0
   fi
-  if [[ -e "$rules_target" && ! -f "$rules_target" ]]; then
-    die "rules profile path is not a regular file: $rules_target"
-  fi
-
-  ln -sfn "$merge_source" "$merge_target"
-  sed "s/__PROXY_GROUP__/${CLASH_VERGE_PROXY_GROUP}/g" "$rules_template" >"$rules_target"
-
   profiles_config="$(dirname "$profiles_directory")/profiles.yaml"
-  if [[ -f "$profiles_config" ]]; then
-    /usr/bin/ruby "$repository/scripts/bind-clash-verge-profiles.rb" \
-      "$profiles_config" "$CLASH_VERGE_MERGE_UID" "$CLASH_VERGE_RULES_UID"
-  else
-    echo "Clash Verge profiles.yaml not found; skipping remote profile binding."
-  fi
-
-  echo "Synced Clash Verge shared enhancements:"
-  echo "  merge -> $merge_target"
-  echo "  rules -> $rules_target"
+  /usr/bin/ruby "$repository/scripts/bind-clash-verge-profiles.rb" \
+    "$profiles_config" "$CLASH_VERGE_MERGE_UID" "$CLASH_VERGE_RULES_UID" \
+    "$CLASH_VERGE_REMOTE_UIDS" "$CLASH_VERGE_PROXY_GROUP" \
+    "$merge_source" "$rules_template" "$profiles_directory" || die "Clash Verge sync failed"
   echo "Reload the active Clash Verge profile if it is already running."
 }
 

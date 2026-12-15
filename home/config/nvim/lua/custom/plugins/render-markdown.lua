@@ -9,7 +9,7 @@ require('render-markdown-mermaid').setup {
   placement = 'above',
   render_markdown = {
     -- Render in normal/visual mode; switch to raw text in insert mode for easier editing.
-    modes = { 'n', 'c', 'v' },
+    render_modes = { 'n', 'c', 'v' },
     file_types = { 'markdown' },
   },
 }

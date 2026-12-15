@@ -230,6 +230,11 @@
               assert home.home.file."./.zprofile".target == ".zprofile";
               assert home.home.file."./.zshenv".target == ".zshenv";
               assert builtins.hasAttr home.programs.starship.configPath home.home.file;
+              assert (map (entry: entry.path) home.programs.git.includes) == [
+                "${home.home.homeDirectory}/.dotfiles/home/config/git.inc"
+                "~/.config/git/local.inc"
+              ];
+              assert pkgs.lib.hasInfix "alias gs=" home.programs.zsh.initContent;
               assert home.programs.starship.enable;
               assert home.programs.starship.enableZshIntegration;
               assert home.programs.starship.settings.git_branch.symbol == "";

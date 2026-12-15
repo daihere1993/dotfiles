@@ -1,0 +1,8 @@
+*.sh text eol=lf
+*.nix text eol=lf
+*.lua text eol=lf
+*.toml text eol=lf
+*.ps1 text eol=lf
+*.rb text eol=lf
+*.py text eol=lf
+*.inc text eol=lf

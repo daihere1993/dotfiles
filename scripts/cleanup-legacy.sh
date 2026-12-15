@@ -105,7 +105,7 @@ print_cleanup_plan() {
     echo "No legacy dotfiles state found."
     return 1
   fi
-  echo "Legacy cleanup will remove:"
+  echo "Legacy cleanup will archive:"
   for path in "${LEGACY_AGENT_LINKS[@]}"; do
     printf '  symlink %s -> %s\n' "$path" "$(readlink "$path")"
   done
@@ -119,29 +119,34 @@ print_cleanup_plan() {
 
 confirm_cleanup() {
   local reply
-  printf 'Remove these targets? [y/N] '
+  printf 'Archive these targets? [y/N] '
   IFS= read -r reply || return 1
   [[ "$reply" == y || "$reply" == Y || "$reply" == yes || "$reply" == YES ]]
 }
 
 execute_legacy_cleanup() {
-  local home_directory=$1 expected_uid=$2 legacy_root path raw_target
+  local home_directory=$1 expected_uid=$2 legacy_root path raw_target backup destination
+  backup=$(mktemp -d "$home_directory/.dotfiles-legacy.XXXXXX")
+  printf 'Legacy backup: %s\n' "$backup"
   legacy_root="$home_directory/.local/state/dotfiles"
 
   for path in "${LEGACY_AGENT_LINKS[@]}"; do
-    [[ -L "$path" ]] || die "legacy Agent link changed before deletion: $path"
+    [[ -L "$path" ]] || die "legacy Agent link changed before archival: $path"
     raw_target=$(readlink "$path")
     is_legacy_agent_target "$raw_target" "$legacy_root" \
-      || die "legacy Agent link changed before deletion: $path"
-    rm -- "$path"
+      || die "legacy Agent link changed before archival: $path"
+    destination="$backup/${path#"$home_directory"/}"
+    mkdir -p "${destination%/*}"
+    mv -- "$path" "$destination"
   done
 
   if [[ -n "$LEGACY_DOT_LINK" ]]; then
-    [[ -L "$LEGACY_DOT_LINK" ]] || die "dot link changed before deletion: $LEGACY_DOT_LINK"
+    [[ -L "$LEGACY_DOT_LINK" ]] || die "dot link changed before archival: $LEGACY_DOT_LINK"
     raw_target=$(readlink "$LEGACY_DOT_LINK")
     is_legacy_dot_target "$raw_target" "$legacy_root" \
-      || die "dot link changed before deletion: $LEGACY_DOT_LINK"
-    rm -- "$LEGACY_DOT_LINK"
+      || die "dot link changed before archival: $LEGACY_DOT_LINK"
+    mkdir -p "$backup/.local/bin"
+    mv -- "$LEGACY_DOT_LINK" "$backup/.local/bin/dot"
   fi
 
   if [[ -n "$LEGACY_STATE" ]]; then
@@ -150,7 +155,8 @@ execute_legacy_cleanup() {
     validate_owned_directory "$LEGACY_STATE" "$expected_uid" true
     [[ "$LEGACY_STATE" == "$legacy_root" ]] \
       || die "refusing unexpected legacy state path: $LEGACY_STATE"
-    rm -rf -- "$LEGACY_STATE"
+    mkdir -p "$backup/.local/state"
+    mv -- "$LEGACY_STATE" "$backup/.local/state/dotfiles"
   fi
 }
 
@@ -173,7 +179,7 @@ main() {
     return 0
   fi
   execute_legacy_cleanup "$DISCOVERED_HOME" "$DISCOVERED_UID"
-  echo "Legacy dotfiles state removed."
+  echo "Legacy dotfiles state archived."
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

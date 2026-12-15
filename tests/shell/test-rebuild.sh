@@ -55,6 +55,29 @@ expect_steps() {
 main
 expect_steps init-local-secrets codex switch 'user-agents false' sync-clash-verge cleanup-legacy
 
+main --check
+main --dry-run --skip-agent-updates
+preview="$temporary/other checkout"
+mkdir -p "$preview/home/config/wezterm"
+touch "$preview/home/config/wezterm/wezterm.lua" "$preview/home/config/starship.toml"
+main --repo "$preview" --dry-run
+# The mock runs inside the preview subshell and sees its exported values.
+# shellcheck disable=SC2031
+wezterm() {
+  [[ "$HOME" != "$fixture_home" && -f "$STARSHIP_CONFIG" && -f "$2" ]]
+  printf '%s\n' "$HOME" > "$temporary/preview-location"
+}
+main --repo "$preview"
+[[ ! -e "$(cat "$temporary/preview-location")" && ! -s "$TRACE" ]]
+main --only clash
+expect_steps sync-clash-verge
+mkdir "$fixture_home/.dotfiles-rebuild.lock"
+if main --skip-agent-updates 2>/dev/null; then
+  exit 1
+fi
+rmdir "$fixture_home/.dotfiles-rebuild.lock"
+[[ ! -s "$TRACE" ]]
+
 export CODEX_STATUS=1
 main
 expect_steps init-local-secrets codex switch 'user-agents true' sync-clash-verge cleanup-legacy

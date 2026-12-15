@@ -1,0 +1,45 @@
+name: Dotfiles checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyYAML
+      - run: python tests/apps_test.py -v
+      - shell: pwsh
+        run: ./tests/apps-clash.ps1
+      - shell: pwsh
+        run: ./tests/windows.ps1
+      - shell: pwsh
+        run: ./tests/packages.ps1
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python3 tests/apps_test.py -v
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: Test scripts with temporary homes
+        run: bash tests/shell/run.sh
+      - name: Evaluate both test users and build configuration checks
+        run: |
+          test "$(uname -m)" = arm64
+          nix flake check --no-build --no-write-lock-file
+          nix build --no-link --no-write-lock-file -L \
+            .#checks.aarch64-darwin.{lint,agent-links,zsh-configuration,zsh-generated-content,machine-validation}

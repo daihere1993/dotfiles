@@ -270,6 +270,31 @@ end
 -- SECTION 3: PLUGIN MANAGER INTRO
 -- vim.pack intro, build hooks
 -- ============================================================
+-- GNU make alone does not provide a working native Windows C toolchain.
+if vim.fn.has 'win32' == 1 then
+  -- Git Bash exports SHELL. Native jobs must resolve npm.cmd instead of the
+  -- extensionless POSIX launcher that Windows cannot execute directly.
+  if vim.o.shell:lower():find('bash.exe', 1, true) and vim.env.COMSPEC then
+    vim.o.shell = vim.env.COMSPEC
+    vim.o.shellcmdflag = '/s /c'
+    vim.o.shellquote = ''
+    vim.o.shellxquote = '"'
+    vim.o.shellredir = '>%s 2>&1'
+  end
+  if vim.v.ctype == 'C' then vim.cmd 'language ctype .UTF-8' end
+  -- Scope Git's long-path handling to Neovim and its plugin checkouts.
+  local n = tonumber(vim.env.GIT_CONFIG_COUNT) or 0
+  vim.env['GIT_CONFIG_KEY_' .. n] = 'core.longpaths'
+  vim.env['GIT_CONFIG_VALUE_' .. n] = 'true'
+  vim.env.GIT_CONFIG_COUNT = tostring(n + 1)
+  if not vim.env.CC and vim.fn.executable 'gcc' == 1 then vim.env.CC = 'gcc' end
+  local host = vim.fn.exepath 'neovim-node-host'
+  if host ~= '' and not vim.g.node_host_prog then
+    local cli = vim.fs.joinpath(vim.fs.dirname(host), 'node_modules/neovim/bin/cli.js')
+    if vim.uv.fs_stat(cli) then vim.g.node_host_prog = cli end
+  end
+end
+local use_fzf_native = vim.fn.has 'win32' ~= 1 and vim.fn.executable 'make' == 1
 do
   -- [[ Intro to `vim.pack` ]]
   -- `vim.pack` is a new plugin manager built into Neovim,
@@ -313,7 +338,7 @@ do
       local kind = ev.data.kind
       if kind ~= 'install' and kind ~= 'update' then return end
 
-      if name == 'telescope-fzf-native.nvim' and vim.fn.executable 'make' == 1 then
+      if name == 'telescope-fzf-native.nvim' and use_fzf_native then
         run_build(name, { 'make' }, ev.data.path)
         return
       end
@@ -500,7 +525,7 @@ do
     gh 'nvim-telescope/telescope.nvim',
     gh 'nvim-telescope/telescope-ui-select.nvim',
   }
-  if vim.fn.executable 'make' == 1 then table.insert(telescope_plugins, gh 'nvim-telescope/telescope-fzf-native.nvim') end
+  if use_fzf_native then table.insert(telescope_plugins, gh 'nvim-telescope/telescope-fzf-native.nvim') end
 
   -- NOTE: You can install multiple plugins at once
   vim.pack.add(telescope_plugins)
@@ -766,6 +791,11 @@ do
 
   -- Automatically install LSPs and related tools to stdpath for Neovim
   require('mason').setup {}
+  if vim.fn.has 'win32' == 1 then
+    -- Avoid the .cmd shim passing a non-canonical path to LuaLS.
+    local exe = vim.fs.joinpath(vim.fn.stdpath 'data', 'mason/packages/lua-language-server/bin/lua-language-server.exe')
+    if vim.uv.fs_stat(exe) then servers.lua_ls.cmd = { exe } end
+  end
 
   -- Ensure the servers and tools above are installed
   --
@@ -921,7 +951,16 @@ do
   vim.pack.add { { src = gh 'nvim-treesitter/nvim-treesitter', version = 'main' } }
 
   -- Ensure basic parsers are installed
-  local parsers = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc' }
+  local parsers = { 'bash', 'c', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc', 'yaml' }
+  -- Neovim 0.13 ships queries that require its matching diff grammar.
+  local bundled_diff = vim.fn.has 'win32' == 1 and vim.fn.has 'nvim-0.13' == 1
+    and vim.fs.joinpath(vim.env.VIMRUNTIME, '../../../lib/nvim/parser/diff.dll')
+  if bundled_diff and vim.uv.fs_stat(bundled_diff) then
+    vim.treesitter.language.add('diff', { path = vim.fs.normalize(bundled_diff) })
+  else
+    bundled_diff = nil
+    table.insert(parsers, 'diff')
+  end
   require('nvim-treesitter').install(parsers)
 
   ---@param buf integer
@@ -955,7 +994,7 @@ do
 
       local installed_parsers = require('nvim-treesitter').get_installed 'parsers'
 
-      if vim.tbl_contains(installed_parsers, language) then
+      if (language == 'diff' and bundled_diff) or vim.tbl_contains(installed_parsers, language) then
         -- Enable the parser if it is already installed
         treesitter_try_attach(buf, language)
       elseif vim.tbl_contains(available_parsers, language) then
