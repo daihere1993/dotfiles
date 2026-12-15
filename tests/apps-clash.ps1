@@ -40,3 +40,6 @@ items:
         Remove-Item -LiteralPath $roaming -Recurse -Force
     }
 }
+# A PowerShell script's final cleanup state is not a test result. Make the
+# fixtures' success explicit instead of inheriting a runner-specific code.
+exit 0
