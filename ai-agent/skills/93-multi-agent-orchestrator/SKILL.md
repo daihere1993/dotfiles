@@ -61,7 +61,7 @@ through many one-off commands when the CLI is available. If absent, use the manu
 | `taskBranchPrefix` | unset (discover all local branches) | Optional discovery filter; a prefix only suggests origin. |
 | `protectedBranches` | `[]` | Branches excluded from discovery, integration and cleanup. |
 | `requireStoppedTaskRuntime` | `false` | Each task merge also requires that task's runtime to report a stopped state. |
-| `allowWorktreeRemove` | `false` | Without it, worktree removal requires separate scoped cleanup grants. |
+| `allowWorktreeRemove` | `false` | When false, only the host may remove the worktree. Use separate resource and branch commands. |
 | `runtimeStoppedStates` | `["stopped", "not-started"]` | Runtime status states treated as stopped. |
 | `cleanupOptions.removeEmptyWorktreeParent` | `false` | After a worktree removal, `rmdir` an immediately enclosing empty parent. |
 | `commands.setup`, `commands.verify`, `commands.runtimeStatus`, `commands.runtimeStop` | required | Repository commands. `verify` may use `{verification_log}` and `{verification_receipt}` placeholders. |
@@ -83,13 +83,22 @@ discovery for execution. Exclude blocked rows and ambiguous aliases explicitly.
 If no eligible tasks remain, report why and stop. Never offer a menu of equally
 weighted choices in place of the default.
 
-For example, with two eligible rows and a dirty third row:
+Include a cleanup list for the same numbered rows in this first plan. Identify
+each owning host from its live records, exact workspace identity and path, local
+branch and repo-managed data. Preview the checkout cleanup when available.
+State explicitly which resources will be deleted, including the worktree directory
+when the host removes it. Exclude unverified owners and unknown personal files
+from automatic cleanup. Never infer ownership from a branch prefix or a host
+merely displaying an external worktree.
+
+For example, with two eligible Orca rows and a dirty third row:
 
 > 默认按 1 → 2 合入 main，跳过工作区有未提交修改的第 3 项。每项 Squash 一次，
 > 处理明确的低风险冲突，完整验证，必要时提交范围内的常规修复并复验。
-> 保留分支、工作区和数据。
+> 完整验证通过后，仅清理第 1、2 项的开发数据，通过 Orca 运行归档钩子并移除
+> 对应工作区目录，删除这两条本地任务分支。不推送。
 > 回复「继续」即确认所选任务已完成必要验收并授权执行以上计划。
-> 也可直接回复「只合入 1」「先 2 后 1」或「改用普通 Merge」。
+> 要保留现场请回复「继续，不清理」。也可只选部分任务或调整顺序、合并模式。
 
 Adapt the example to the actual rows and repository rules. Disclose any required
 runtime stops for the selected tasks in the plan. Review handoff evidence and
@@ -101,13 +110,19 @@ displayed plan. An unambiguous execution override applies in the same reply,
 keeping all unspecified defaults. Immediately start the authorized checks and
 integration. Do not ask again for row numbers, order, mode, acceptance or
 in-scope fix-forward commits covered by the plan. Silence grants nothing.
-Short confirmations never authorize cleanup, archival, push or history rewrites.
+The same confirmation pre-approves all disclosed cleanup steps for the selected
+rows. Run them after full verification without another prompt. Never extend this
+to a previous batch, undisclosed resources, push or history rewrites.
+`继续，不清理` or `merge only` retains data, worktrees and branches. Honor narrower
+overrides such as `继续，保留开发数据` by skipping the resource hook and checking
+that host archival preserves those data. If steps cannot be separated, retain
+the affected resources and explain why.
 
 Bind approval to that exact base, selected branches, SHAs, order, paths and mode.
 Never expand the batch on rediscovery. If the selection is ambiguous, ask only
 about the ambiguity. If an approved ref or path changes, a checkout becomes
 dirty or a material blocker emerges, stop and explain what changed before
-requesting a fresh decision. Default to one squash per task and retain everything.
+requesting a fresh decision. Default to one squash per task followed by verified cleanup.
 
 For configured repositories run the bundled CLI from the primary checkout.
 Repeat the merge and path arguments per selected row:
@@ -247,9 +262,12 @@ verified. Do not run pre-approved cleanup when integration did not verify.
 
 ## Clean up only confirmed, verified branches
 
-Obtain explicit approval for a concrete deletion list; keep this separate from
-merge authorization unless the user already explicitly approved both. Worktree
-archival and persisted debugging-data deletion are separate lifecycle decisions.
+Use the deletion list authorized with the batch. Run only for tasks actually
+merged or squashed in that run. Skip no-ops, already-contained tasks, excluded
+rows and unselected aliases. Require successful full verification on the exact
+final target, including any repairs. Preserve everything if verification fails.
+Use the verified final SHA for every cleanup step. Report each task's resource,
+host and branch outcomes separately, including partial failures.
 
 Immediately before each deletion, under the integration lock:
 
@@ -267,15 +285,19 @@ Immediately before each deletion, under the integration lock:
    directory does not block cleanup. Check for builds, tests, watchers, and
    other processes that use the checkout before treating it as idle. Leave
    idle shells running.
-3. For a regular merge, use `git branch -d <approved-branch>` only. For a verified
-   squash mapping, use `git branch -D` for that exact source/integrated-SHA pair.
-   If checked out, request host archival
-   after confirming all work is saved and services stopped, then revalidate before
-   retrying. Do not remove a host worktree yourself without explicit authorization.
+3. Match the approved host instance, path, checkout and branch. Check for
+   active agents, dependent workspaces and ignored personal files. Stop that
+   task's cleanup if ownership or safety is uncertain. Never force removal.
 
-For host-managed worktrees (`allowWorktreeRemove: false`), never pass
-`--cleanup` to integrate. After full verification, preview repo cleanup and obtain
-separate grants for checkout data, host archival and branch deletion. Use:
+### Host-managed tasks
+
+For host-owned worktrees, never pass `--cleanup` to integrate. Keep all three
+operations distinct under the single batch approval. Each CLI invocation takes
+its own lock. Recheck the approved path and identifiers between operations.
+
+1. For approved repo data, recheck the preview and run the configured hook from
+   the primary checkout. Verify the receipt before proceeding. Skip this step
+   when there is no configured resource cleanup or data retention was requested.
 
 ```text
 python3 <skill-directory>/scripts/agent_orchestrator.py cleanup \
@@ -284,13 +306,27 @@ python3 <skill-directory>/scripts/agent_orchestrator.py cleanup \
   --cleanup <branch>=<source-sha>=<integrated-sha>
 ```
 
-For a regular merge omit the final `=<integrated-sha>`. Resources require a
-configured cleanupTask. Check the receipt even for stopped runtimes. Preserve
-the approved source path for missing checkouts. Do not guess orphan ownership.
-Archive only through the host. If authorized and still present, delete the
-remaining branch via the same cleanup command with `--scope branch` and no
-worktree path. Never remove host directories or use partial-removal recovery
-in this mode. Stop on a changed tip, path, active writer or failed receipt.
+For a regular merge omit the final `=<integrated-sha>`. Preserve the exact
+approved source path. Never guess orphan ownership.
+
+2. Perform native host archival from the primary checkout. Under the helper
+   lock recheck verified HEAD, clean checkout, runtime, task SHA and identity.
+   For Orca, resolve the exact Git workspace using `orca worktree show` and
+   match its identity key, path, branch and HEAD against the plan. Run
+   `orca worktree rm --worktree "identity:<key>" --run-hooks --json`.
+   This removes the workspace and its directory. Never pass force, delete-branch
+   or archive-hook override flags. Check the result, host list and Git registration.
+   For Codex Desktop use its native archive action for the verified task thread
+   only. Thread archival alone does not prove worktree removal. For other hosts
+   use their native action. If unsupported or blocked, report the pending step,
+   retain the branch and never fall back to direct Git removal or Trash.
+3. Once detached from all worktrees, if the local branch still exists and its
+   deletion was approved, repeat the cleanup command with `--scope branch` and
+   omit `--worktree-path`. Verify absence. For an unconfigured manual flow
+   perform the same checks under lock and use `git branch -d` for ordinary
+   merges. Only use `-D` with matching Task-Branch and Task-Head trailers on
+   the verified squash commit from this run. Never repeat a successful merge
+   to retry cleanup.
 
 The cleanupTask hook receives `{cleanup_manifest}` and `{cleanup_receipt}` paths
 and, on exit 0, must write a JSON receipt to the receipt path. The CLI validates:
@@ -308,8 +344,10 @@ receipt retains the branch and reports `resource-cleanup-failed` or
 `schemaVersion`, `branch`, `sourceSha`, `integratedSha`, `worktreePath` and
 `worktreeRegistered`.
 
-For repositories explicitly allowing CLI worktree removal, combined cleanup
-requires separate authorization for all affected resources. Only then supply
+### Repository-managed tasks only
+
+For non-host worktrees explicitly allowing CLI removal, include all affected
+resources in the approved plan. Only for full cleanup supply
 `--cleanup <branch>=<source-sha>` to integrate. When repository config sets
 `allowWorktreeRemove: true` and configures `commands.cleanupTask`, the CLI first
 invokes that exact-task resource hook and validates its receipt. The hook owns
