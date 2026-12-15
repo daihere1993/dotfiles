@@ -21,8 +21,8 @@ Explicit user instructions and repository rules override these defaults.
 
 Keep these rules consistent with 93-multi-agent-orchestrator:
 
-- Default task branch: `agent/<type>/<slug>`; conventional-commit type and short
-  English kebab-case slug. Honor an explicit user/repo branch choice. Default base:
+- Host names take precedence. Detached fallback: `agent/<description>` (e.g.
+  `agent/admin-user-country`), short English kebab-case with no type directory. Honor an explicit user/repo branch choice. Default base:
   `main`, overridden by `Multi-agent base-branch: <name>` or user instruction.
 - Identify the repository through its canonical Git common directory. Task code
   belongs to its worktree. Documented repository-managed caches, immutable
@@ -46,17 +46,33 @@ status and local base ref before changing anything. The first worktree entry is 
 main checkout. Normally request a host worktree when running there; an explicit
 user authorization to work in main or another location takes precedence.
 
-Before modifying task files or starting development, create or confirm the task
-branch and verify that HEAD is attached to it. If branch creation or verification
-fails, stop and report the blocker; do not start development. If the worktree
-already contains changes, preserve them and inspect their ownership before acting.
+Wait for the host to finish creating the worktree, assigning or auto-renaming
+its branch and running setup. Check actual progress and exit status, not a fixed
+sleep. An early agent launch, a temporary name or transient detached HEAD does
+not authorize a second branch. Never rename from setup hooks.
 
-Resume an existing task branch only after checking that its commits match the
-request. From detached HEAD, create the task branch at the current commit. Do not
-rename an existing user/host branch without authorization. If the chosen branch
-name exists, select the next free numeric suffix; never reuse another task branch.
-If the worktree disappears, stop task work and request host restoration.
+Verify the checkout belongs to this task using the path, host assignment, local
+changes and history. A new branch may still point to the base commit. Stop on
+the base or protected refs, ambiguous ownership, an explicit name conflicting
+with the attached name, or an in-progress history operation. Preserve existing
+changes. If the checkout disappears, request host restoration. Never take over
+another task or create a substitute workspace.
 
+Only after these checks, reuse the attached branch regardless of spelling or
+prefix. Only for a confirmed detached checkout set `fallback` to the explicit
+authorized name or `agent/<description>` (`orca/<description>` for Orca).
+Check it is unprotected and unused. For a generated collision choose a free
+numeric suffix. Stop if an explicit choice is taken. Run in the task checkout:
+
+```sh
+branch=$(git symbolic-ref --quiet --short HEAD) || {
+  test "$?" = 1 && git switch -c "${fallback:?detached task needs a name}" &&
+    branch=$fallback || exit 1
+}
+test "$(git symbolic-ref --short HEAD)" = "$branch" || exit 1
+```
+
+Recheck the branch and checkout before editing. Never switch for formatting.
 Use the repo's bootstrap command. A configured host hook can prepare it, but verify
 its actual result. Do not duplicate setup or fall back to generic package installs
 when the repo has a documented procedure. Only use stack-standard installs when
@@ -90,15 +106,18 @@ Use the repository's runtime commands for functional checks. Prefer its persiste
 start mode when available so the local dev server survives the agent's session.
 Check status before starting a new session and never kill processes using cached PIDs.
 
-Keep this task's local dev server running after verification and handoff for manual
-testing. Stop it only when the user explicitly asks, then use the repository's stop
+Keep the task server running while awaiting manual testing. When the user asks
+or the repository requires shutdown at handoff, use the repository stop
 command and confirm shutdown. Never stop another task's services. Before handoff,
 check the runtime status and report the checkout, session and local URL if available.
 Manual acceptance is required only when the user or repo requires it.
 
 ## Finalize and hand off
 
-1. Finish any required human acceptance and check the local server status.
+1. Review the scoped diff and report unresolved issues. Finish required human
+   acceptance or clearly report it pending. Check local server status. Record
+   which source content was accepted, including any uncommitted changes. Repeat
+   affected checks and acceptance after relevant changes, including during commit.
 2. Check `git status --porcelain=v1 --untracked-files=all`. Leave task changes
    uncommitted unless the user explicitly instructs you to commit them. Task
    completion, acceptance, handoff and skill invocation do not authorize a commit.
@@ -116,7 +135,7 @@ Manual acceptance is required only when the user or repo requires it.
    changed during verification, verify again.
 5. Report branch, tested base/merge-base, diff summary, checks, acceptance,
    runtime state and remaining risks. Give the final SHA for a committed handoff
-   or state that the task changes are uncommitted. Do not label the commit ready.
+   or state that the task changes are uncommitted. Do not write Git Notes or mark a commit ready.
    That decision belongs to the developer when reviewing the integration batch.
 
 Hand off merging to 93-multi-agent-orchestrator. Do not merge into the base, delete
