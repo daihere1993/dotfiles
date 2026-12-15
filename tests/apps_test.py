@@ -33,7 +33,9 @@ function wezterm.exe {
                            env=dict(os.environ, TEMP=temp, TMP=temp), timeout=30)
             values = json.loads((Path(temp) / "launch.json").read_text(encoding="utf-8"))
             home = Path(values["HOME"])
-            self.assertEqual(home.parent, Path(temp))
+            # Windows may return the 8.3 form of the user's temporary directory
+            # from its environment. Compare both paths after resolving aliases.
+            self.assertEqual(home.parent.resolve(), Path(temp).resolve())
             self.assertEqual(values["DOTFILES_ISOLATED"], "1")
             for key in ("USERPROFILE", "LOCALAPPDATA", "APPDATA", "DOTFILES_WORKDIR",
                         "XDG_CONFIG_HOME", "CODEX_HOME"):
