@@ -1,6 +1,6 @@
 ---
 name: 93-multi-agent-orchestrator
-description: Integrate task commits produced by 93-multi-agent-coder when the repository declares a multi-agent workflow or the user explicitly requests multi-agent integration. List committed candidates, confirm the exact batch, serialize integration, merge or squash, verify the batch, then clean up only pre-approved integrated branches. Do not activate for ordinary single-agent work or merely to review this skill.
+description: Integrate task commits produced by 93-multi-agent-coder when the repository declares a multi-agent workflow or the user explicitly requests multi-agent integration. List committed candidates, offer one default batch for a single confirmation, serialize integration, merge or squash, verify the batch, then clean up only pre-approved integrated branches. Do not activate for ordinary single-agent work or merely to review this skill.
 license: MIT
 allowed-tools: Bash, Read, Edit, Write, Grep, Glob
 ---
@@ -73,16 +73,41 @@ CLI task arguments use full 40-character SHA-1 hashes and `branch=<sha>` pairs;
 SHA-256 repositories are unsupported, and branch names containing `=` cannot be
 addressed.
 
-## Confirm the batch
+## Confirm the batch once
 
-Ask for explicit selection by row or branch. Resolve against the displayed full
-SHAs and paths. A short confirmation applies only to an already specified plan.
-Never assume all discovered tasks are approved. Confirm required acceptance and
-review handoff evidence for the selected tips. Re-run necessary task checks when
-evidence is missing or stale. Surface any unresolved risks before proceeding.
-Bind approval to the exact base, branches, SHAs, order, paths and mode. Default to
-one squash per task and retain everything. Use ordinary merge only on request.
-Explain any proposed repairs and obtain authorization before fix-forward commits.
+In the first discovery report, give ONE concrete default plan in the user's
+language alongside the numbered table. Propose all eligible candidate rows in
+display order unless the user narrowed the scope. Show the actual row numbers
+in order, base and task SHAs, paths, overlaps and risks. Keep the full IDs from
+discovery for execution. Exclude blocked rows and ambiguous aliases explicitly.
+If no eligible tasks remain, report why and stop. Never offer a menu of equally
+weighted choices in place of the default.
+
+For example, with two eligible rows and a dirty third row:
+
+> 默认按 1 → 2 合入 main，跳过工作区有未提交修改的第 3 项。每项 Squash 一次，
+> 处理明确的低风险冲突，完整验证，必要时提交范围内的常规修复并复验。
+> 保留分支、工作区和数据。
+> 回复「继续」即确认所选任务已完成必要验收并授权执行以上计划。
+> 也可直接回复「只合入 1」「先 2 后 1」或「改用普通 Merge」。
+
+Adapt the example to the actual rows and repository rules. Disclose any required
+runtime stops for the selected tasks in the plan. Review handoff evidence and
+repeat missing or stale automated checks before merging. Known failed or pending
+human acceptance or additional mandatory evidence cannot be waived by a shortcut.
+
+Accept a standalone `继续`, `go`, `default`, `111` or `1 1 1` for the latest
+displayed plan. An unambiguous execution override applies in the same reply,
+keeping all unspecified defaults. Immediately start the authorized checks and
+integration. Do not ask again for row numbers, order, mode, acceptance or
+in-scope fix-forward commits covered by the plan. Silence grants nothing.
+Short confirmations never authorize cleanup, archival, push or history rewrites.
+
+Bind approval to that exact base, selected branches, SHAs, order, paths and mode.
+Never expand the batch on rediscovery. If the selection is ambiguous, ask only
+about the ambiguity. If an approved ref or path changes, a checkout becomes
+dirty or a material blocker emerges, stop and explain what changed before
+requesting a fresh decision. Default to one squash per task and retain everything.
 
 For configured repositories run the bundled CLI from the primary checkout.
 Repeat the merge and path arguments per selected row:
@@ -202,8 +227,8 @@ selected work and the intended behavior is established. Keep checks meaningful.
 Collect related fixes and run affected checks before repeating full verification.
 
 For fixes on the target, acquire the integration lock and recheck the target
-branch, expected HEAD, and worktree cleanliness before editing. With explicit approval commit the
-fixes on top of the integrated batch and record their SHAs. In the configured
+branch, expected HEAD, and worktree cleanliness before editing. When covered by the confirmed plan,
+commit routine fixes without a second prompt on top of the integrated batch and record their SHAs. In the configured
 flow, release the helper lock before invoking `verify` with the new exact HEAD.
 Repeat as long as there is a concrete in-scope recovery. After full verification
 passes, resume any approved cleanup using the original integration mappings
