@@ -28,7 +28,9 @@ Windows WezTerm 使用 Ctrl+Shift+N 新建窗口、Ctrl+Shift+T 新建标签页�
 
 ### WezTerm 与 Herdr Space
 
-在 WezTerm 新开的 Windows Git Bash 中运行 `herdr`。无参数启动会补齐下面三个 Space，保留已有 Space 和焦点。直接执行 herdr.exe 或指定参数会跳过补齐。按 Ctrl+B 后按 W 打开选择器，Shift+数字切换 Space，数字切换 Tab。
+Windows 上直接启动 WezTerm 时，首个窗口的 Git Bash 会自动运行 `herdr`。退出 Herdr、未安装或启动失败时会回到 Git Bash。新建标签页和分屏仍使用普通 Git Bash，可手动运行 `herdr`。显式指定启动命令、隔离预览和 Herdr 内部面板会跳过自动启动。
+
+无参数启动会补齐下面三个 Space，保留已有 Space 和焦点。直接执行 herdr.exe 或指定参数会跳过补齐。按 Ctrl+B 后按 W 打开选择器，Shift+数字切换 Space，数字切换 Tab。
 
 | Windows Space | 环境 | 项目根目录 |
 | --- | --- | --- |

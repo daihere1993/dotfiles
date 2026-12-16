@@ -129,6 +129,12 @@ wezterm.on("gui-startup", function(cmd)
   local screen = wezterm.gui.screens().active
   local scale = screen.scale or 1
   local spawn = cmd or {}
+  -- Only the initial interactive shell should enter Herdr.
+  if windows and config.default_prog and not spawn.args and not os.getenv("DOTFILES_ISOLATED") then
+    spawn.args = config.default_prog
+    spawn.set_environment_variables = spawn.set_environment_variables or {}
+    spawn.set_environment_variables.DOTFILES_START_HERDR = "1"
+  end
 
   -- WezTerm sizes new windows in terminal cells; these values are calibrated
   -- with the configured font to produce the logical outer dimensions above.

@@ -1,6 +1,8 @@
 # shellcheck shell=bash
 [[ $- == *i* && -z $DOTFILES_SHELL_READY ]] || return 0
 DOTFILES_SHELL_READY=1
+_df_start_herdr=${DOTFILES_START_HERDR:-}
+unset DOTFILES_START_HERDR
 if [[ -n $HERDR_WORKSPACE_ID && -z $DOTFILES_ISOLATED && $DOTFILES_ROUTED_PANE != "$HERDR_SOCKET_PATH:$HERDR_PANE_ID" && $DOTFILES_SPACE_ROUTING != 0 ]]; then
   export DOTFILES_ROUTED_PANE="$HERDR_SOCKET_PATH:$HERDR_PANE_ID"
   # shellcheck disable=SC1091
@@ -92,3 +94,10 @@ fi
 # shellcheck disable=SC1091
 [[ ! -f "$HOME/.config/dotfiles/local.sh" ]] || source "$HOME/.config/dotfiles/local.sh"
 if command -v starship >/dev/null; then eval "$(starship init bash)"; fi
+
+# Run in the interactive shell so detach and startup failures leave a prompt.
+if [[ $_df_start_herdr == 1 && -z $DOTFILES_ISOLATED && -z $HERDR_PANE_ID && -z $HERDR_WORKSPACE_ID ]] &&
+   command -v herdr.exe >/dev/null; then
+  herdr || :
+fi
+unset _df_start_herdr

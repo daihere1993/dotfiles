@@ -66,6 +66,31 @@ return config
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn(b"Leave preview", result.stderr)
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows Git Bash")
+    def test_herdr_startup(self):
+        bash = Path(shutil.which("git")).resolve().parents[1] / "bin/bash.exe"
+        if not bash.exists():
+            bash = bash.parents[2] / "bin/bash.exe"
+        probe = r"""
+unset HERDR_PANE_ID HERDR_WORKSPACE_ID DOTFILES_SHELL_READY DOTFILES_ISOLATED
+export DOTFILES_ROOT=$PWD DOTFILES_SPACE_ROUTING=0 HOME=/nonexistent
+if [[ $1 == missing ]]; then
+  PATH=/usr/bin
+else
+  herdr.exe() { echo "client:${DOTFILES_START_HERDR-unset}"; return "$client_status"; }
+fi
+source platforms/windows/bash.sh
+echo "prompt:${DOTFILES_START_HERDR-unset}"
+"""
+        for mode in ("success", "failure", "missing", "tab"):
+            with self.subTest(mode=mode):
+                env = dict(os.environ, DOTFILES_START_HERDR="0" if mode == "tab" else "1",
+                           client_status="1" if mode == "failure" else "0")
+                result = subprocess.run([bash, "--noprofile", "--norc", "-ic", probe, "bash", mode],
+                                        cwd=ROOT, env=env, capture_output=True, timeout=15, check=True)
+                expected = [] if mode in ("missing", "tab") else [b"client:unset"]
+                self.assertEqual(result.stdout.splitlines(), expected + [b"prompt:unset"], result.stderr)
+
     def test_lock_across_worktrees(self):
         with tempfile.TemporaryDirectory(prefix="agent lock ") as temp:
             repo = Path(temp) / "main"
