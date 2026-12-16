@@ -6,24 +6,27 @@ repository=${DOTFILES_REPOSITORY:-$(CDPATH='' cd -P -- "$(dirname -- "${BASH_SOU
 # Skill loaders (pi, ZCode, Claude Code) reject or silently drop skills whose
 # frontmatter description exceeds 1024 characters; the description is the part
 # injected into every session, so keep every skill under the shared limit.
-python3 - "$repository/ai-agent/skills" <<'PYTHON'
+python3 - "$repository" <<'PYTHON'
 import re
 import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-skills = sorted(path for path in root.iterdir() if (path / "SKILL.md").is_file())
-assert skills, "no skills found under ai-agent/skills"
+skills = []
+for directory, prefix in (("ai-agent/skills", "93g-"), (".agents/skills", "93p-")):
+    entries = sorted(path for path in (root / directory).iterdir() if path.is_dir())
+    assert entries, f"no skills found under {directory}"
+    for skill in entries:
+        assert re.fullmatch(prefix + r"[a-z0-9]+(?:-[a-z0-9]+)*", skill.name), (
+            f"{skill.name}: expected {prefix} and lowercase hyphenated words in {directory}"
+        )
+        skills.append(skill)
 
 for skill in skills:
     text = (skill / "SKILL.md").read_text(encoding="utf-8")
     match = re.match(r"^---\n(.*?)\n---\n", text, re.S)
     assert match, f"{skill.name}: missing frontmatter"
     frontmatter = match.group(1)
-
-    assert skill.name.startswith("93-"), (
-        f"{skill.name}: personal skill IDs must use the 93- prefix"
-    )
 
     name = re.search(r"^name: (.+?)\s*$", frontmatter, re.M)
     assert name, f"{skill.name}: missing name"

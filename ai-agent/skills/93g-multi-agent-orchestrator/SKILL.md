@@ -1,6 +1,6 @@
 ---
-name: 93-multi-agent-orchestrator
-description: Integrate task commits produced by 93-multi-agent-coder when the repository declares a multi-agent workflow or the user explicitly requests multi-agent integration. List committed candidates, offer one default batch for a single confirmation, serialize integration, merge or squash, verify the batch, then clean up only pre-approved integrated branches. Do not activate for ordinary single-agent work or merely to review this skill.
+name: 93g-multi-agent-orchestrator
+description: Integrate task commits produced by 93g-multi-agent-coder when the repository declares a multi-agent workflow or the user explicitly requests multi-agent integration. List committed candidates, offer one default batch for a single confirmation, serialize integration, merge or squash, verify the batch, then clean up only pre-approved integrated branches. Do not activate for ordinary single-agent work or merely to review this skill.
 license: MIT
 allowed-tools: Bash, Read, Edit, Write, Grep, Glob
 ---

@@ -8,7 +8,7 @@ let
   skillEntries = builtins.readDir skillsDirectory;
   allSkillIds = builtins.attrNames skillEntries;
   isValidSkillId = skillId:
-    builtins.match "^[a-z0-9-]+$" skillId != null;
+    builtins.match "^93g-[a-z0-9]+(-[a-z0-9]+)*$" skillId != null;
   hasSkillFile = skillId:
     builtins.pathExists (skillsDirectory + "/${skillId}/SKILL.md");
   skillIds = builtins.filter
@@ -153,7 +153,7 @@ in
     }
     {
       assertion = invalidSkillIds == [ ];
-      message = "Agent skill IDs may contain only lowercase ASCII letters, digits, and hyphens: ${lib.concatStringsSep ", " invalidSkillIds}";
+      message = "Agent skill IDs must use 93g- followed by lowercase alphanumeric words separated by hyphens: ${lib.concatStringsSep ", " invalidSkillIds}";
     }
     {
       assertion = missingSkillFiles == [ ];

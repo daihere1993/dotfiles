@@ -5,7 +5,8 @@
 ```text
 shared/packages.json ── 管理普通 Nix 包、Windows 来源与版本条件
 home/config/         ── 应用原生配置、Git include、Starship 和别名
-ai-agent/            ── AGENTS.md、skills/<id>/SKILL.md
+ai-agent/            ── AGENTS.md、skills/93g-<name>/SKILL.md
+.agents/skills/      ── 93p-<name>/SKILL.md（仅本项目）
   ├─ home.nix + zsh.nix + codex.nix → Home Manager / Zsh
   └─ platforms/windows/main.ps1 → files.ps1 / packages.ps1 / clash.ps1
 scripts/             ── macOS 生命周期、Agent 更新与历史迁移
@@ -42,6 +43,6 @@ Windows 的 GLM Key 放在 ~/.config/dotfiles/glm-api-key，限制文件访问�
 
 1. 新工具先在 shared/packages.json 增加唯一 name、mac、Windows 提供方式和必要性。普通 Nix 依赖标记 nix，mac 使用相对 pkgs 的点分属性路径，例如 `nerd-fonts.hack`。每个路径必须解析到可构建的包。仅平台支持的工具留在对应模块并记录差异。更新清单测试。
 2. 配置优先沿用应用原生文件，分别选择 Home Manager 和 Windows 部署方式。明确静态、生成、首次写入或运行时所有权。共享别名必须同时兼容 Bash 与 Zsh。
-3. 新 Skill 放在 ai-agent/skills 下，使用小写数字及连字符命名，遵循现有 93- 前缀与描述长度限制。运行元数据测试和 rebuild。
+3. 全局 Skill（93G）放在 `ai-agent/skills/93g-<name>/`，新增或改名后 rebuild。项目 Skill（93P）放在 `.agents/skills/93p-<name>/`，无需 rebuild。目录名和 name 一致，使用小写字母、数字和连字符，描述不超过 1024 字符。运行 `bash tests/shell/test-skill-metadata.sh`。
 4. 新模块在 main.ps1 注册名称与调度，通过 Sync-File、Sync-Directory 写入，检查模式不得产生副作用。Mac 添加对应 Nix 模块或生命周期分支。新平台单独实现入口和文件映射。
 5. 新测试使用临时目录，覆盖首次运行、重复运行、路径空格、权限或网络失败和恢复。将验证命令加入 .github/workflows/check.yml 并更新能力矩阵。

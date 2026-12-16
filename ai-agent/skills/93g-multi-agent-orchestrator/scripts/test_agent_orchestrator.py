@@ -97,7 +97,7 @@ class OrchestratorCliTests(unittest.TestCase):
         # Parses SKILL.md on purpose so the documented branch snippet and script
         # behavior cannot drift apart.
         _, root, checkout, base, sha = make_fixture("orca/admin-user-country")
-        coder = CLI.parents[2] / "93-multi-agent-coder" / "SKILL.md"
+        coder = CLI.parents[2] / "93g-multi-agent-coder" / "SKILL.md"
         snippet = coder.read_text().split("```sh\n", 1)[1].split("```", 1)[0]
         fallback = "agent/admin-user-country"
         def prepare():

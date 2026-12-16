@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / "ai-agent/skills/93-multi-agent-orchestrator/scripts"
+SCRIPTS = ROOT / "ai-agent/skills/93g-multi-agent-orchestrator/scripts"
 
 
 class Applications(unittest.TestCase):
@@ -115,7 +115,7 @@ echo "prompt:${DOTFILES_START_HERDR-unset}"
                         cwd=cwd, capture_output=True, timeout=45,
                     )
                     self.assertEqual(probe.returncode, 0)
-                    for marker in (b"93-multi-agent-coder", b"93-multi-agent-orchestrator", b"Shared agent rules"):
+                    for marker in (b"93g-multi-agent-coder", b"93g-multi-agent-orchestrator", b"Shared agent rules"):
                         self.assertTrue(marker in probe.stdout, marker)
 
     @unittest.skipUnless(shutil.which("wezterm"), "WezTerm unavailable")

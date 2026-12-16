@@ -26,17 +26,20 @@ try {
     Assert-True ((Get-Text "$base/example.dotfiles-$stamp") -eq 'before') 'missing backup'
     Sync-File "$base/.codex/glm.config.toml" 'local preference'
     Sync-File "$base/.agents/skills/external/SKILL.md" 'external'
-    Sync-File "$base/.agents/skills/93-code-review/SKILL.md" 'prior skill'
+    Sync-File "$base/.agents/skills/93g-code-review/SKILL.md" 'prior skill'
     Sync-Directory "$base/.agents/skills/retired" "$base\wrong"
     Sync-File "$base/.config/dotfiles/skills.json" (ConvertTo-Json -InputObject @(
         @{name='retired';target="$base\wrong"}
     ))
     Sync-AgentConfig
-    Assert-True ((Get-Text "$base/.agents/skills-backup-$stamp/93-code-review/SKILL.md") -eq 'prior skill') 'skill backup'
+    Assert-True ((Get-Text "$base/.agents/skills-backup-$stamp/93g-code-review/SKILL.md") -eq 'prior skill') 'skill backup'
     Assert-True (!(Test-Path "$base/.agents/skills/retired")) 'stale skill link'
     Assert-True ((Get-Text "$base/wrong/original") -eq 'user') 'retired link target modified'
     Assert-True ((Get-Text "$base/.codex/glm.config.toml") -eq 'local preference') 'local profile overwritten'
     Assert-True ((Get-Text "$base/.agents/skills/external/SKILL.md") -eq 'external') 'external skill overwritten'
+    foreach ($dir in '.agents','.cursor','.claude','.zcode') {
+        Assert-True (!(Test-Path "$base/$dir/skills/93p-vibe-coding-workflow-architect")) 'project skill installed globally'
+    }
     $changes = 0
     Sync-AgentConfig
     Assert-True ($changes -eq 0) 'agent drift'

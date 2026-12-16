@@ -80,7 +80,7 @@ function Sync-AgentConfig {
     }
     $skills = @(Get-ChildItem "$source/skills" -Directory)
     foreach ($skill in $skills) {
-        if ($skill.Name -cnotmatch '^[a-z0-9-]+$' -or !(Test-Path "$($skill.FullName)/SKILL.md")) {
+        if ($skill.Name -cnotmatch '^93g-[a-z0-9]+(-[a-z0-9]+)*$' -or !(Test-Path "$($skill.FullName)/SKILL.md")) {
             throw "Invalid skill: $($skill.Name)"
         }
     }
