@@ -62,6 +62,21 @@ dotfiles-proxy() {
   fi
 }
 dotfiles-proxy
+shopt -s histappend
+HISTSIZE=10000
+HISTFILESIZE=20000
+PROMPT_COMMAND+=('history -a')
+if [[ $TERM_PROGRAM == WezTerm && -n $LOCALAPPDATA ]]; then
+  _df_ble="$(cygpath -u "$LOCALAPPDATA")/Programs/dotfiles-blesh/ble.sh"
+  if [[ -r $_df_ble ]]; then
+    export USER="${USER:-$USERNAME}"
+    # shellcheck disable=SC1090
+    source "$_df_ble"
+    bleopt complete_auto_complete=1
+    bleopt complete_auto_complete_opts=syntax-disabled
+  fi
+  unset _df_ble
+fi
 # shellcheck disable=SC1091
 [[ ! -f "$HOME/.config/dotfiles/local.sh" ]] || source "$HOME/.config/dotfiles/local.sh"
 if command -v starship >/dev/null; then eval "$(starship init bash)"; fi

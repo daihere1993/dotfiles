@@ -11,17 +11,37 @@ function Add-ToolPath($Bin) {
         [Environment]::SetEnvironmentVariable('Path',("$old".TrimEnd(';') + ';' + $Bin + ';'),'User')
     }
 }
+function Get-MissingArchiveEntry($Directory, $Name) {
+    $parts = switch ($Name) {
+        'blesh' { 'ble.sh','lib/core-complete.sh' }
+        'herdr' { 'conpty','THIRD-PARTY-NOTICES','herdr.exe' }
+        'nvim'  { 'nvim-win64/bin/nvim.exe','nvim-win64/share/nvim/runtime' }
+        default { throw "Unsupported archive: $Name" }
+    }
+    foreach ($part in $parts) {
+        $type = if ($Name -eq 'blesh') { 'Leaf' } else { 'Any' }
+        if (!(Test-Path -LiteralPath "$Directory/$part" -PathType $type)) { return $part }
+    }
+}
+
+function Test-BleshInstallation($Directory, $Hash) {
+    return (Get-Text "$Directory/.dotfiles-sha256") -eq $Hash -and !(Get-MissingArchiveEntry $Directory 'blesh')
+}
+
 function Install-ToolArchive($Package) {
     $stage = $null
     if (!$Package.font) {
         $name = $Package.name
-        if ($name -notin 'herdr','nvim') { throw "Unsupported archive: $name" }
+        if ($name -notin 'herdr','nvim','blesh') { throw "Unsupported archive: $name" }
         $dest = Join-Path $env:LOCALAPPDATA "Programs\dotfiles-$name"
         $relative = if ($name -eq 'nvim') { 'nvim-win64\bin' } else { '' }
         $bin = if ($relative) { Join-Path $dest $relative } else { $dest }
-        Assert-SafeParent "$bin/$name.exe"
-        if ((Get-Text "$dest/.dotfiles-sha256") -eq $Package.hash -and
-            [IO.File]::Exists("$bin/$name.exe")) {
+        $entry = if ($name -eq 'blesh') { 'ble.sh' } else { "$name.exe" }
+        Assert-SafeParent "$bin/$entry"
+        if ($name -eq 'blesh') {
+            if (Test-BleshInstallation $dest $Package.hash) { return }
+        } elseif ((Get-Text "$dest/.dotfiles-sha256") -eq $Package.hash -and
+            [IO.File]::Exists("$bin/$entry")) {
             Add-ToolPath $bin
             return
         }
@@ -38,7 +58,11 @@ function Install-ToolArchive($Package) {
             [void][IO.Directory]::CreateDirectory($stage)
             $extract = $stage
         }
-        & tar.exe xf $file -C $extract
+        if ($Package.name -eq 'blesh') {
+            & tar.exe xf $file --strip-components=1 -C $extract
+        } else {
+            & tar.exe xf $file -C $extract
+        }
         if ($LASTEXITCODE) { throw 'Extraction failed' }
         if ($Package.font) {
             $folder = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
@@ -56,11 +80,8 @@ function Install-ToolArchive($Package) {
                 Set-ItemProperty -LiteralPath $key -Name $label -Value $target
             }
         } else {
-            $parts = if ($name -eq 'herdr') { 'conpty','THIRD-PARTY-NOTICES','herdr.exe' }
-                     else { 'nvim-win64/bin/nvim.exe','nvim-win64/share/nvim/runtime' }
-            foreach ($part in $parts) {
-                if (!(Test-Path -LiteralPath "$stage/$part")) { throw "Missing archive entry: $part" }
-            }
+            $missing = Get-MissingArchiveEntry $stage $name
+            if ($missing) { throw "Missing archive entry: $missing" }
             [IO.File]::WriteAllText("$stage/.dotfiles-sha256",$Package.hash)
             $backup = $null
             if ([IO.Directory]::Exists($dest)) {
@@ -73,7 +94,7 @@ function Install-ToolArchive($Package) {
                 if ($backup) { [IO.Directory]::Move($backup,$dest) }
                 throw
             }
-            Add-ToolPath $bin
+            if ($name -ne 'blesh') { Add-ToolPath $bin }
         }
     } finally {
         if ($stage -and [IO.Directory]::Exists($stage)) {
@@ -83,6 +104,13 @@ function Install-ToolArchive($Package) {
     }
 }
 function Get-ToolLocation($Package) {
+    if ($Package.name -eq 'blesh') {
+        $dir = Join-Path $env:LOCALAPPDATA 'Programs\dotfiles-blesh'
+        if (Test-BleshInstallation $dir $Package.hash) {
+            return "$dir/ble.sh"
+        }
+        return
+    }
     if ($Package.font) {
         foreach ($scope in 'HKCU:', 'HKLM:') {
             $key = Get-Item "$scope\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts" -ErrorAction SilentlyContinue

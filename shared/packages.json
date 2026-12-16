@@ -1,4 +1,5 @@
 [
+ {"name":"blesh","mac":"zsh-autosuggestions","required":true,"url":"https://github.com/akinomyoga/ble.sh/releases/download/nightly/ble-nightly-20261031%2B1529427.tar.xz","hash":"d80197ac0733872d1795134df8cd252d07f49813996312da0e40827e9abc451c"},
  {"name":"git","mac":"git","id":"Git.Git","required":true},
  {"name":"node","mac":"nodejs","nix":true,"id":"OpenJS.NodeJS.LTS","required":true,"min":"22.0"},
  {"name":"pnpm","mac":"pnpm","nix":true,"id":"pnpm.pnpm","required":true},

@@ -32,6 +32,14 @@ foreach ($item in $list) {
         }
         function tar.exe {
             $out = $args[-1]
+            if ($name -eq 'blesh') {
+                if ($args -notcontains '--strip-components=1') { throw 'Missing archive prefix removal' }
+                [void][IO.Directory]::CreateDirectory("$out/lib")
+                [IO.File]::WriteAllText("$out/ble.sh",'test')
+                if (!$partial) { [IO.File]::WriteAllText("$out/lib/core-complete.sh",'test') }
+                $global:LASTEXITCODE = 0
+                return
+            }
             if ($name -eq 'herdr') {
                 [void][IO.Directory]::CreateDirectory("$out/conpty")
                 [IO.File]::WriteAllText("$out/THIRD-PARTY-NOTICES",'notice')
@@ -43,7 +51,7 @@ foreach ($item in $list) {
             if (!$partial) { [IO.File]::WriteAllText("$out/$name.exe",'test') }
             $global:LASTEXITCODE = 0
         }
-        foreach ($name in 'herdr','nvim') {
+        foreach ($name in 'herdr','nvim','blesh') {
             $dest = "$fixture/Programs/dotfiles-$name"
             [void][IO.Directory]::CreateDirectory("$dest/nvim-win64")
             [IO.File]::WriteAllText("$dest/original",'keep')
@@ -55,9 +63,22 @@ foreach ($item in $list) {
             if ((Get-Text "$dest/original") -ne 'keep') { throw 'lost original' }
             $partial = $false
             $failPath = $true
-            try { Install-ToolArchive $pkg; throw 'ignored PATH error' }
-            catch { if ($_.Exception.Message -ne 'simulated PATH failure') { throw } }
-            $failPath = $false
+            if ($name -eq 'blesh') {
+                Install-ToolArchive $pkg
+                if (!(Get-ToolLocation $pkg)) { throw 'Missing ble.sh' }
+                ConvertTo-Json -InputObject @($pkg) | Set-Content "$fixture/shared/packages.json"
+                $module = "$dest/lib/core-complete.sh"
+                Remove-Item -LiteralPath $module
+                $check = Sync-PackageSet Check $fixture
+                $apply = Sync-PackageSet Apply $fixture
+                if ($check.Status -ne 'Missing' -or $apply.Status -ne 'OK' -or ![IO.File]::Exists($module)) {
+                    throw "Incomplete ble.sh installation: Check=$($check.Status), Apply=$($apply.Status), restored=$([IO.File]::Exists($module)), detail=$($apply.Detail)"
+                }
+            } else {
+                try { Install-ToolArchive $pkg; throw 'ignored PATH error' }
+                catch { if ($_.Exception.Message -ne 'simulated PATH failure') { throw } }
+                $failPath = $false
+            }
             $offline = $true
             Install-ToolArchive $pkg
             $backup = Get-Item "$dest.backup-*/original"
