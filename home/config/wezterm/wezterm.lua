@@ -29,8 +29,11 @@ config.window_padding = {
   bottom = "15pt",
 }
 
--- Let Cmd+Q quit immediately instead of opening WezTerm's confirmation overlay.
-if not windows then config.window_close_confirmation = "NeverPrompt" end
+config.window_close_confirmation = "NeverPrompt"
+
+-- Tab close buttons and shortcuts check running processes separately.
+-- This also skips confirmation when closing an individual local pane.
+wezterm.on("mux-is-process-stateful", function() return false end)
 
 -- macOS-style line navigation in the shell (Ctrl+a / Ctrl+e).
 config.keys = {
