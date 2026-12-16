@@ -1,0 +1,43 @@
+# Workflow 变更记录
+
+由 scripts/generate-workflow-changelog.sh 生成，请勿手改。仅收录当前分支触及 ai-agent/ 或 .agents/skills/ 的提交，按新到旧排列。安装配置、知识库和本机 Bot 设置需另查。
+
+- 2026-12-16 `d96a386` feat(skills)!: scope personal skills and add workflow management
+- 2026-12-16 `a1a96b9` feat(code-review): verify approved fixes and resume interrupted work
+- 2026-12-16 `7ddbc6b` feat(93-code-review): add independent reviews with scope verification
+- 2026-12-16 `b7185b7` docs(skills): authorize verified cleanup in orchestrator batches
+- 2026-12-16 `2e74d12` docs(skills): confirm orchestrator batch with one default plan
+- 2026-12-15 `2d9630e` feat(agents): extend multi-agent integration with host branches and scoped cleanup
+- 2026-12-15 `3addda5` feat: add native Windows bootstrap and share dotfiles with macOS
+- 2026-12-14 `ccd4a20` docs(skills): apply repository-specific review policies
+- 2026-12-14 `69ffefe` feat(agents): add integration preflight and resource cleanup
+- 2026-12-10 `c7c4c05` refactor(skills): prefix and rename personal skills
+- 2026-12-10 `9edcf21` docs(skills): add commit message language selection rules
+- 2026-12-10 `d8e1e69` feat(skills): allow repositories to opt in to multi-agent coder
+- 2026-12-05 `b6398c6` fix(multi-agent-coder): keep local servers running after handoff
+- 2026-11-29 `630b88a` docs(orchestrator): clarify repository verification ownership
+- 2026-11-29 `f5f55ac` docs(multi-agent-coder): require explicit commit requests
+- 2026-11-24 `360a9e9` docs(multi-agent-orchestrator): add partial worktree removal recovery
+- 2026-11-24 `96b83fe` docs(multi-agent-orchestrator): clarify batch approval and in-scope fixes
+- 2026-11-17 `680a3ce` fix(orchestrator): handle diverged task branches
+- 2026-11-13 `07302dc` feat(multi-agent): accept minimum config schema and default baseBranch
+- 2026-11-13 `52714c7` feat(multi-agent): simplify handoff and integration choices
+- 2026-11-12 `65d98eb` feat(multi-agent): add integration orchestration CLI
+- 2026-11-12 `a917c23` fix(skills): require explicit multi-agent coder invocation
+- 2026-11-12 `a70ba06` feat(agent): add task receipts and integration lock to multi-agent skills
+- 2026-11-11 `3ba95f0` fix(agent): trim skill descriptions within 1024-char loader limit
+- 2026-11-10 `79e7f69` feat(agent): rework multi-agent skills around host-managed worktrees
+- 2026-11-10 `6b280d4` feat(agent): add multi-agent coder and orchestrator skills
+- 2026-08-30 `7d044c2` feat(agent): add break-free skill and remap WezTerm fullscreen
+- 2026-07-30 `b03527c` docs(review-code): add documentation consistency review step
+- 2026-07-24 `0f8a4a7` chore(ai-agent): align commit-code skill name with directory
+- 2026-07-21 `6079943` feat(wezterm): add Sarasa Gothic CJK font fallback
+- 2026-07-20 `88b1e11` refactor(skills): consolidate commit-code skill
+- 2026-07-20 `f4b3056` feat(skills): add review-code expert review skill
+- 2026-07-20 `e637ae0` refactor(skills): add triage gates to brainstorming skill
+- 2026-07-20 `0e8c782` refactor(home): inline agent skill configuration
+- 2026-07-19 `709a880` refactor(nix): flatten configuration module layout
+- 2026-07-18 `9893c06` refactor: replace Python dot CLI with shell bootstrap scripts
+- 2026-07-17 `dcd5c91` chore(ai-agent): default shared communication to Chinese
+- 2026-07-17 `8fa8920` refactor(ai-agent): rename commit skill for direct invocation
+- 2026-07-16 `f0b61dd` Add dotfiles MVP with resource-level agent activation.
