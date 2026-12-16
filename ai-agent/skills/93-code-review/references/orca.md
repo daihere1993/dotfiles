@@ -1,0 +1,8 @@
+# Independent review in Orca
+
+Use the installed orca-cli skill to resolve the executable and read its current guide. Check local help before using the examples below. Confirm the caller and current workspace from live session metadata. Do not guess from a focused tab or branch name.
+
+- Launch a fresh agent in the verified current checkout with `agent launch --agent <provider> --prompt "<brief>" --json`. Include the exact working directory even for a nested folder. Never create a worktree. Inspect the launch receipt for surface, target and prompt delivery. Resolve uncertain launches before retrying.
+- Ask for the report as the final reply. Keep the returned chat session ID or terminal handle and resolve the matching Orca agent ID via `agent list --json`. Use `agent read <id> --json` to retrieve the completed response. Check identity and turn, especially after a clear or restart.
+- For follow-ups use `orchestration send --to <target> --subject "<topic>" --body "<instructions>" --json` with the exact terminal handle or `orca_session_id:<chat-id>`. Request `orchestration reply --id <message_id> --body "<result>" --json` and match the reply in the caller's inbox (`orchestration check --peek --json`). A delivery receipt confirms delivery only. Verify completion from the matching reply. If the reply is missing, check the original request’s status before retrying to avoid duplicate work.
+- For chat agents supporting tracked turns, `agent send`, `agent wait` by request ID and `agent read` also support follow-up. Never type into another agent's terminal. Report inaccessible sessions or incomplete results.

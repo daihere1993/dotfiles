@@ -1,6 +1,6 @@
 ---
 name: 93-code-review
-description: "Expert code review of current git changes with a senior engineer lens. Applies repository-specific review policies, detects SOLID violations, security risks, and proposes actionable improvements."
+description: "Independent or direct expert code review of current git changes with a senior engineer lens. Applies repository-specific review policies, detects SOLID violations, security risks, and proposes actionable improvements."
 ---
 
 # Code Review
@@ -20,14 +20,40 @@ Perform a structured review of the current git changes with focus on SOLID, arch
 
 ## Workflow
 
+### Choose execution mode once
+
+- A designated reviewer always runs **Direct Review** (steps 1–7 here, then return to the caller). Never delegate again.
+- Otherwise honor explicit **Direct Review** (steps 1–8 here) or **Independent Review**. By default, choose independent if this chat designed, implemented, debugged or directed the changes in scope. Run directly in a clean review chat. If participation is unclear, prefer independence.
+- For independent review, check live capabilities and permissions. In an Orca-managed session prefer [Orca orchestration](references/orca.md). Elsewhere prefer native sub-agents. Installation alone does not establish session ownership. Use another verified isolated route if needed. If isolation, shared checkout or result delivery cannot be ensured, explain the blocker and ask before switching to direct review.
+
+#### Independent Review
+
+1. Record the absolute working directory, worktree root, branch (or detached HEAD), HEAD and requested scope. Capture the scope fingerprint below before launching. Start one fresh conversation without inherited chat history, session resumption or automatic worktree creation (e.g. Codex spawn_agent with fork_turns="none" when supported). Save its handle for follow-up. Never use a “latest session” selector.
+2. Send only the checkout coordinates, scope and fingerprint, user requirements, applicable constraints and return channel with this brief. Exclude development history, proposed findings and implementation rationale.
+
+   > You are the designated reviewer. Use 93-code-review in Direct Review mode. Verify the directory, checkout and scope fingerprint before reviewing and again before returning the report. Return a blocker on mismatch or capture failure. Read local instructions, diffs and related code yourself. Review read-only. Return the complete step 7 report or a blocker to the caller, then stop. Do not delegate, edit or ask the user directly.
+
+3. Wait for the actual report and recheck the checkout and fingerprint before accepting it. Relay findings with numbering, evidence and limitations intact in this chat, then perform step 8 here. Keep the reviewer available. Resolve scope questions here and relay answers. Never treat failed delivery as a clean review.
+4. Only after confirmation, send the original scope and fingerprint, approved finding IDs and constraints to the same reviewer (e.g. Codex followup_task). If unavailable, disclose the loss and give a fresh isolated agent the approved findings and scope as a fix task. If isolation fails, ask before fixing locally. Have the fixer reproduce the issues, recheck the checkout and original fingerprint immediately before editing, fix only approved items under the safeguards below and run relevant tests. Report changes, commands, outcomes and remaining gaps here.
+
+#### Scope verification
+
+- From the worktree root, fingerprint unstaged changes with `git diff --no-ext-diff --no-textconv --binary --full-index -- <pathspecs> | git hash-object --stdin`. For staged changes add `--cached` to the diff command. Omit pathspecs for the entire tree. Use the same options and paths on every check. Enable `pipefail` and check success of the full pipeline.
+- For commit ranges record the resolved endpoint IDs and range operator. For included untracked files also compare the sorted list of paths, modes and content hashes, including symlink targets. Re-enumerate on every check.
+- If verification fails or the checkout or scope changes, stop and report the affected scope. Review the updated scope before relying on findings or applying fixes.
+
+#### Fix safeguards
+
+Preserve existing user edits and leave fixes unstaged unless explicitly asked to stage them. For staged reviews, read the reviewed version from the index and compare it with the working copy of each target before editing. If unstaged edits overlap the fix or cannot be safely separated, stop and report the conflicting paths. Otherwise apply only the approved edits to the working copy. Verify both the staged and unstaged diffs afterward and report where the fixes reside.
+
 ### 1) Preflight context
 
-- Use `git status -sb`, `git diff --stat`, and `git diff` to scope changes.
+- Review without modifying files. Use `git status -sb`, `git diff --stat`, and `git diff` by default. For explicit staged or commit scopes use the corresponding diff and stat instead (e.g. `git diff --cached` or `git diff <range>`).
 - If needed, use `rg` or `grep` to find related modules, usages, and contracts.
 - Identify entry points, ownership boundaries, and critical paths (auth, payments, data writes, network).
 
 **Edge cases:**
-- **No changes**: If `git diff` is empty, inform user and ask if they want to review staged changes or a specific commit range.
+- **No changes**: If the default unstaged diff is empty and no scope was specified, inform user and ask if they want to review staged changes or a specific commit range.
 - **Large diff (>500 lines)**: Summarize by file first, then review in batches by module/feature area.
 - **Mixed concerns**: Group findings by logical feature, not just file order.
 
