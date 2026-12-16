@@ -6,7 +6,7 @@ $Root = (Resolve-Path "$PSScriptRoot/../..").Path
 $action = $args[0]
 if ($action -notin 'bootstrap','rebuild','doctor') { throw 'Expected bootstrap, rebuild or doctor' }
 $mode = if ($action -eq 'doctor') { 'Check' } else { 'Apply' }
-$modules = 'packages','shell','git','wezterm','nvim','herdr','agents','clash'
+$modules = 'packages','shell','git','wezterm','nvim','herdr','agents','clash','wsl'
 $only = $null
 $skipUpdates = $false
 $isolated = $false
@@ -158,6 +158,7 @@ try {
         if (!$held) { throw 'Another rebuild is running' }
     }
     foreach ($module in $modules) {
+        if ($module -eq 'wsl' -and ($isolated -or (!$only -and $action -ne 'doctor'))) { continue }
         if ($only -and $module -ne $only) { continue }
         if ($isolated -and $module -in 'packages','clash') { Write-Output "Skipped $module in isolation"; continue }
         Write-Output "== $module =="
@@ -168,7 +169,14 @@ try {
                 git { Sync-Git }
                 wezterm { Sync-Wezterm }
                 nvim { Sync-Editor }
-                herdr { Sync-Herdr }
+                wsl { & "$PSScriptRoot/wsl.ps1" }
+                herdr {
+                    Sync-Herdr
+                    if ($action -eq 'doctor' -and !$isolated) {
+                        Get-Command jq.exe,herdr.exe -ErrorAction Stop | ForEach-Object { Write-Output $_.Source }
+                        if (!(Test-Path "$Root/platforms/windows/space.sh")) { throw 'Missing Space router' }
+                    }
+                }
                 agents { Sync-AgentConfig }
                 clash {
                     $original = $env:Path

@@ -1,6 +1,11 @@
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 {
   # Cursor Agent and other user-installed tools keep stable launchers here.
+  programs.zsh.envExtra = lib.mkIf pkgs.stdenv.isLinux ''
+    [[ ! -r "$HOME/.nix-profile/etc/profile.d/nix.sh" ]] || source "$HOME/.nix-profile/etc/profile.d/nix.sh"
+    export PATH="$HOME/.nix-profile/bin:$PATH"
+  '';
+
   home.sessionPath = [ "$HOME/.local/bin" ];
 
   # Home Manager owns the shell startup files and replaces unmanaged versions.
@@ -47,29 +52,8 @@
     initContent = ''
       ${builtins.readFile ./home/config/aliases.sh}
 
-      # API-key authentication must not depend on Cursor's saved-login keychain entry.
-      export AGENT_CLI_CREDENTIAL_STORE=file
-
-      () {
-        [[ -n "''${CURSOR_API_KEY-}" ]] && return 0
-
-        local cursor_api_key
-        cursor_api_key=$(/usr/bin/security find-generic-password \
-          -a "$USER" -s nok-cursor-api-key -w 2>/dev/null) || return 0
-        [[ -n "$cursor_api_key" ]] && export CURSOR_API_KEY="$cursor_api_key"
-      }
-
-      # Use Clash Verge only while its local mixed port is listening.
-      if /usr/bin/nc -z -G 1 127.0.0.1 7897 >/dev/null 2>&1; then
-        [[ -n "$http_proxy" ]] || export http_proxy=http://127.0.0.1:7897
-        [[ -n "$https_proxy" ]] || export https_proxy=http://127.0.0.1:7897
-        [[ -n "$HTTPS_PROXY" ]] || export HTTPS_PROXY=http://127.0.0.1:7897
-      else
-        # Remove stale Clash settings inherited from a parent shell.
-        [[ ''${http_proxy-} == http://127.0.0.1:7897 ]] && unset http_proxy
-        [[ ''${https_proxy-} == http://127.0.0.1:7897 ]] && unset https_proxy
-        [[ ''${HTTPS_PROXY-} == http://127.0.0.1:7897 ]] && unset HTTPS_PROXY
-      fi
+      ${lib.optionalString pkgs.stdenv.isDarwin (builtins.readFile ./darwin-zsh.inc)}
+      ${lib.optionalString pkgs.stdenv.isLinux (builtins.readFile ./platforms/wsl/space.inc)}
 
       # Machine-local shell overrides stay in an untracked file; see README.
       [[ -f "$HOME/.config/zsh/local.inc" ]] && source "$HOME/.config/zsh/local.inc"

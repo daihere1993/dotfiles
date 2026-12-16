@@ -1,5 +1,6 @@
 onboarding = false
 [keys]
+switch_workspace = "prefix+shift+1..9"
 switch_tab = "prefix+1..9"
 
 [theme]
@@ -7,5 +8,7 @@ name = "gruvbox"
 auto_switch = false
 
 [ui]
+prompt_new_workspace_name = true
+prompt_new_tab_name = true
 show_agent_labels_on_pane_borders = false
 agent_panel_sort = "spaces"

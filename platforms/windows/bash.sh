@@ -1,6 +1,12 @@
 # shellcheck shell=bash
 [[ $- == *i* && -z $DOTFILES_SHELL_READY ]] || return 0
 DOTFILES_SHELL_READY=1
+if [[ -n $HERDR_WORKSPACE_ID && -z $DOTFILES_ISOLATED && $DOTFILES_ROUTED_PANE != "$HERDR_SOCKET_PATH:$HERDR_PANE_ID" && $DOTFILES_SPACE_ROUTING != 0 ]]; then
+  export DOTFILES_ROUTED_PANE="$HERDR_SOCKET_PATH:$HERDR_PANE_ID"
+  # shellcheck disable=SC1091
+  source "$DOTFILES_ROOT/platforms/windows/space.sh"
+  dotfiles_route_space
+fi
 export EDITOR=nvim
 export LANG="${LANG:-en_US.UTF-8}"
 export STARSHIP_CONFIG="$DOTFILES_ROOT/home/config/starship.toml"
@@ -31,6 +37,12 @@ _dotfiles_run() {
 bootstrap() { _dotfiles_run bootstrap "$@"; }
 rebuild() { _dotfiles_run rebuild "$@"; }
 doctor() { _dotfiles_run doctor "$@"; }
+herdr() {
+  if (( $# == 0 )) && [[ -z $HERDR_PANE_ID && $DOTFILES_SPACE_ROUTING != 0 ]]; then
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "$(cygpath -aw "$DOTFILES_ROOT/platforms/windows/spaces.ps1")" || return
+  fi
+  herdr.exe "$@"
+}
 codex-glm() {
   [[ -s "$HOME/.config/dotfiles/glm-api-key" ]] || { echo 'Missing local GLM key' >&2; return 1; }
   codex --profile glm "$@"

@@ -26,7 +26,29 @@ exec zsh
 
 Windows WezTerm 使用 Ctrl+Shift+N 新建窗口、Ctrl+Shift+T 新建标签页、Ctrl+Shift+R 重载配置。macOS 对应 Cmd+N、Cmd+T 和 Cmd+R。两端使用 rose-pine-moon。Windows 默认字号 12.5、不透明度 95%，macOS 保持 15 和 80%。
 
-Windows 上 Herdr 的新面板使用 Git Bash 登录 Shell。移动 Git 后执行 `rebuild --only herdr`，再用 `herdr server reload-config` 刷新运行中的服务。已有面板保留原进程。如果在打包应用内运行初始化，AppData 可能被重定向，请在日常 WezTerm 会话中执行 `doctor` 核对。
+### WezTerm 与 Herdr Space
+
+在 WezTerm 新开的 Windows Git Bash 中运行 `herdr`。无参数启动会补齐下面三个 Space，保留已有 Space 和焦点。直接执行 herdr.exe 或指定参数会跳过补齐。按 Ctrl+B 后按 W 打开选择器，Shift+数字切换 Space，数字切换 Tab。
+
+| Windows Space | 环境 | 项目根目录 |
+| --- | --- | --- |
+| Git Bash | Git Bash | WorkDir，默认仓库父目录 |
+| WSL | Ubuntu-24.04 Zsh | `~/dev_space/projects` |
+| PowerShell | Windows PowerShell | WorkDir，默认仓库父目录 |
+
+Windows 上 Tab 名称仅供显示，自行 cd 进入目录。旧 linux/ 和 ps/ 前缀仍可选环境，其他自定义 Space 使用 Git Bash。不要改动固定 Space 的名字，否则下次启动会补齐原名。macOS 沿用原有 Zsh 配置。
+
+Herdr 保存布局，dotfiles 在对应系统的 `~/.local/state/dotfiles/herdr` 下按会话、面板编号保存路径。新分屏使用该 Tab 最近记录的目录。恢复时优先用面板自己的目录，目录失效则退回项目根目录。路径保存在本机，不同步。手动删除并同名重建会话可能复用旧编号和路径。已退出的普通进程不会恢复。
+
+部署时运行 `rebuild --only shell` 和 `rebuild --only herdr`，再执行 `herdr server reload-config`。移动 Git 后重新部署 herdr。使用 `doctor --only herdr` 核对路径，打包应用可能重定向 AppData，请在 WezTerm 内检查。禁用分流可在 ~/.bashrc 加载 dotfiles 前设置 `export DOTFILES_SPACE_ROUTING=0`。已运行的面板不受影响。
+
+Windows 启用 WSL 与虚拟机平台后先重启。在 Git Bash 运行 `rebuild --only wsl`，按 Ubuntu 提示创建普通用户。首次启动未完成时从开始菜单打开 Ubuntu 24.04 完成初始化后重跑。用 `wsl.exe -l -v` 确认版本为 2，用 `doctor --only wsl` 检查 Zsh 和 Starship。Linux 不可用时面板会提示并退回 Git Bash。
+
+WSL 的独立 Linux flake 复用仓库的 Zsh、别名和主题。配置快照与首次生成的锁文件保存在 Linux 的 `~/.config/dotfiles/wsl`，再次运行同一重建命令可更新快照。Linux 凭据、代理和项目工具链独立配置，不跨平台共享 node_modules。
+
+重建会将原有的普通 Zsh 启动文件备份到 Linux 的 `~/.local/state/dotfiles/wsl/backups`，并迁出旧快照中的 `.original` 备份。若两处都有同名备份，请先比对并将快照内的备份移到快照外，再重试。迁移不会清除历史 Nix Store 副本。若旧备份包含密钥，建议轮换。
+
+部署全部三个模块后，在仓库根目录运行 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File tests/spaces.ps1`。测试仅重启独立测试会话，检查三个环境、Tab 改名、分屏和目录恢复。
 
 ```sh
 rebuild --dry-run
